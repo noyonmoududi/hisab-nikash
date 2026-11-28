@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  addDays,
   dayOfMonth,
   daysBetween,
   daysInMonth,
@@ -41,5 +42,15 @@ describe("calendar helpers", () => {
 
   test("rejects malformed dates", () => {
     expect(() => dayOfMonth("28/11/2026")).toThrow();
+  });
+});
+
+describe("addDays", () => {
+  test("crosses month, year and leap-day boundaries", () => {
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2026-11-29", -6)).toBe("2026-11-23");
+    expect(addDays("2026-11-29", 0)).toBe("2026-11-29");
   });
 });

@@ -3,9 +3,8 @@ import { testDb } from "../helpers/db";
 import { seedOptions } from "../helpers/seed";
 import { expect, test } from "./fixtures";
 
-// Spec 02, task T2.1: the expense form (FR-2.1, FR-2.2, BR-2.1).
-// AT-2.1's "appears under Today; Spending ৳120" needs the history list and totals,
-// which T2.2 builds; T2.2 extends this test with those checks.
+// Spec 02, tasks T2.1 (the expense form: FR-2.1, FR-2.2, BR-2.1) and T2.2 (AT-2.1's
+// "appears under Today; Spending ৳120" on the history list and totals).
 
 /** "29 Nov 2026", the form's date button label for an ISO date. */
 function dateLabel(iso: string): string {
@@ -38,6 +37,14 @@ test("AT-2.1 add ৳120 Food today from /transactions", async ({ page, user }) =
   // FR-2.2 toast, dialog closes.
   await expect(page.getByText("Expense of ৳120 added")).toBeVisible();
   await expect(dialog).toBeHidden();
+
+  // AT-2.1: appears under Today; Spending ৳120.
+  const todayGroup = page.getByRole("region", { name: /^Today · / });
+  await expect(todayGroup.getByTestId("ledger-row")).toHaveCount(1);
+  await expect(todayGroup.getByTestId("ledger-row")).toContainText("Food");
+  await expect(todayGroup.getByTestId("ledger-row")).toContainText("−৳120");
+  await expect(todayGroup).toContainText("Spent ৳120");
+  await expect(page.getByRole("region", { name: "Totals" })).toContainText("Spending৳120");
 
   const rows = await testDb.expense.findMany({ where: { userId: user.id } });
   expect(rows).toHaveLength(1);

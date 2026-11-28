@@ -49,7 +49,7 @@ Do not touch other features.
   - Read: `docs/specs/02-expenses.md` (FR-2.1–2.3, Data & API, BR)
   - Build: `features/expenses/{schema.ts, actions.ts, components/ExpenseDialog.tsx}`, ownership checks
   - Done when: AT-2.1, AT-2.6, AT-1.3 pass
-- [ ] **T2.2 History, filters, pagination**
+- [x] **T2.2 History, filters, pagination**
   - Read: spec 02 (FR-2.4–2.9, FR-2.11)
   - Build: `features/expenses/queries.ts` (`listLedger` on `LedgerEntry`), `/transactions` page, filters bar bound to search params, totals, pagination, kinds help
   - Done when: AT-2.2, AT-2.3, AT-2.4 pass

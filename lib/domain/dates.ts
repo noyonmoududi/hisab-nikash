@@ -48,3 +48,8 @@ export function startOfPreviousMonth(iso: string): string {
 export function daysBetween(from: string, to: string): number {
   return Math.round((toUtcMs(to) - toUtcMs(from)) / 86_400_000);
 }
+
+/** `iso` shifted by `n` days (negative goes back), e.g. `addDays("2026-03-01", -1)` → `2026-02-28`. */
+export function addDays(iso: string, n: number): string {
+  return new Date(toUtcMs(iso) + n * 86_400_000).toISOString().slice(0, 10);
+}

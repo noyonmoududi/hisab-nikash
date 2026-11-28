@@ -1,0 +1,247 @@
+"use client";
+
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useOptimistic, useState, useTransition } from "react";
+import { toast } from "sonner";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { formatMoney } from "@/lib/domain/money";
+import { cn } from "@/lib/utils";
+
+import { deleteExpense } from "../actions";
+import { KIND_LABELS, KIND_STYLE } from "../kinds";
+import type { DayGroup, ExpenseFormOptions, LedgerRow } from "../queries";
+import { ExpenseDialog, type EditableExpense } from "./ExpenseDialog";
+
+// Spec 02 UI › List and Delete; FR-2.3, FR-2.4, FR-2.11. Day groups come from the server;
+// this component adds the row menus, the edit dialog and the optimistic delete.
+
+export type LabelledDay = DayGroup & { label: string };
+
+type Props = { days: LabelledDay[]; options: ExpenseFormOptions };
+
+/** FR-2.11: debts, payments and goal entries are edited on their own pages (specs 04, 05). */
+const OWNER_PAGE: Record<
+  Exclude<LedgerRow["source"], "expense">,
+  { href: string; label: string }
+> = {
+  debt: { href: "/debts", label: "Open in Lent & loans" },
+  payment: { href: "/debts", label: "Open in Lent & loans" },
+  goal: { href: "/savings", label: "Open in Savings" },
+};
+
+function toEditable(row: LedgerRow): EditableExpense {
+  return {
+    id: row.sourceId,
+    amount: row.amount,
+    date: row.date,
+    categoryId: row.categoryId ?? "",
+    methodId: row.methodId,
+    note: row.note,
+  };
+}
+
+function shortDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${iso}T00:00:00Z`));
+}
+
+export function LedgerList({ days, options }: Props) {
+  const [removed, markRemoved] = useOptimistic<ReadonlySet<string>, string>(
+    new Set(),
+    (current, key) => new Set(current).add(key),
+  );
+  const [, startTransition] = useTransition();
+  const [editing, setEditing] = useState<LedgerRow | null>(null);
+  const [deleting, setDeleting] = useState<LedgerRow | null>(null);
+
+  function confirmDelete(row: LedgerRow) {
+    setDeleting(null);
+    startTransition(async () => {
+      markRemoved(row.key); // FR-2.3: removed at once, restored if the delete fails
+      const result = await deleteExpense(row.sourceId);
+      if (result.ok) toast.success("Transaction deleted");
+      else
+        toast.error(
+          result.message === "Not found" ? "That entry no longer exists." : result.message,
+        );
+    });
+  }
+
+  const visible = days
+    .map((d) => ({ ...d, entries: d.entries.filter((e) => !removed.has(e.key)) }))
+    .filter((d) => d.entries.length > 0);
+
+  return (
+    <>
+      <div className="flex flex-col">
+        {visible.map((day) => (
+          <section key={day.date} aria-label={day.label} className="pt-3.5 first:pt-0">
+            <h2 className="flex justify-between gap-2 border-b pb-1 font-sans text-[12.5px] font-semibold tracking-normal text-muted-foreground">
+              <span>{day.label}</span>
+              {Number(day.spent) > 0 ? (
+                <span className="tabular-nums">Spent {formatMoney(Number(day.spent))}</span>
+              ) : null}
+            </h2>
+            <ul>
+              {day.entries.map((row) => (
+                <LedgerRowItem
+                  key={row.key}
+                  row={row}
+                  onEdit={() => setEditing(row)}
+                  onDelete={() => setDeleting(row)}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      {editing ? (
+        <ExpenseDialog
+          key={editing.key}
+          options={options}
+          expense={toEditable(editing)}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+        />
+      ) : null}
+
+      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this expense?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleting
+                ? `${deleting.note || deleting.categoryName || deleting.title} · ${formatMoney(
+                    Number(deleting.amount),
+                  )} · ${shortDate(deleting.date)}. This can't be undone.`
+                : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-xl font-semibold">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="rounded-xl font-semibold"
+              onClick={() => deleting && confirmDelete(deleting)}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+function LedgerRowItem({
+  row,
+  onEdit,
+  onDelete,
+}: {
+  row: LedgerRow;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const owner = row.source === "expense" ? null : OWNER_PAGE[row.source];
+  const isExpense = owner === null;
+  const style = KIND_STYLE[row.kind];
+  const iconColor = isExpense ? (row.categoryColor ?? style.color) : style.color;
+  const glyph = isExpense ? (row.categoryName ?? row.title).slice(0, 1) : style.glyph;
+  const sub = isExpense
+    ? [row.categoryName, row.methodName]
+    : [row.methodName, row.countsInTotals ? null : "not counted", row.note];
+  const amount = `${row.flow > 0 ? "+" : "−"}${formatMoney(Number(row.amount))}`;
+
+  return (
+    <li
+      data-testid="ledger-row"
+      className="grid grid-cols-[34px_minmax(0,1fr)_auto_auto] items-center gap-3 border-t py-[9px] first:border-t-0"
+    >
+      <span
+        aria-hidden
+        className="grid size-[34px] place-items-center rounded-[10px] font-heading text-[13px] font-bold text-white"
+        style={{ backgroundColor: iconColor }}
+      >
+        {glyph}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{row.title}</p>
+        <p className="flex min-w-0 items-center gap-1 truncate text-[12.5px] text-muted-foreground">
+          {!isExpense ? (
+            <span
+              className="rounded-full px-2 py-px text-[11.5px] font-semibold whitespace-nowrap"
+              style={{ backgroundColor: `${style.color}22`, color: style.color }}
+            >
+              {KIND_LABELS[row.kind]}
+            </span>
+          ) : null}
+          <span className="truncate">{sub.filter(Boolean).join(" · ")}</span>
+        </p>
+      </div>
+      <span
+        className={cn(
+          "text-right font-bold whitespace-nowrap tabular-nums",
+          row.flow > 0 && "text-positive",
+          !row.countsInTotals && "text-muted-foreground",
+        )}
+      >
+        {amount}
+      </span>
+      {/* modal={false}: the menu must not hold focus while the edit/delete dialog opens. */}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            aria-label={`Actions for ${row.title}`}
+          >
+            <MoreHorizontal aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {owner === null ? (
+            <>
+              <DropdownMenuItem onSelect={onEdit}>
+                <Pencil aria-hidden />
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onDelete}>
+                <Trash2 aria-hidden />
+                Delete
+              </DropdownMenuItem>
+            </>
+          ) : (
+            <DropdownMenuItem asChild>
+              <Link href={owner.href}>{owner.label}</Link>
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+}

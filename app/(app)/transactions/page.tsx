@@ -1,19 +1,75 @@
 import type { Metadata } from "next";
 
-import { PagePlaceholder } from "@/components/shell/PagePlaceholder";
+import { PageHeader } from "@/components/shell/PageHeader";
+import { KindsHelp } from "@/features/expenses/components/KindsHelp";
+import { LedgerFilters } from "@/features/expenses/components/LedgerFilters";
+import { LedgerList } from "@/features/expenses/components/LedgerList";
+import { LedgerPagination } from "@/features/expenses/components/LedgerPagination";
+import { LedgerTotals } from "@/features/expenses/components/LedgerTotals";
 import { NewExpenseButton } from "@/features/expenses/components/NewExpenseButton";
+import { dayLabel, hasFilters, parseLedgerParams } from "@/features/expenses/filters";
+import { getExpenseFormOptions, listLedger } from "@/features/expenses/queries";
 import { requireUser } from "@/lib/auth/require-user";
 
 export const metadata: Metadata = { title: "Transactions · HisabNikash" };
 
-// Placeholder from T1.2 with the T2.1 "+ Expense" button (FR-2.1); T2.2 builds the real page.
-export default async function TransactionsPage() {
-  await requireUser();
+// Spec 02 FR-2.4–2.9, FR-2.11; task T2.2. Filters live in the URL (ADR-10): this Server
+// Component parses them, reads one page of LedgerEntry and renders the list.
+
+export default async function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const user = await requireUser();
+  const { filters, page, per } = parseLedgerParams(await searchParams);
+  const [options, ledger] = await Promise.all([
+    getExpenseFormOptions(user.id),
+    listLedger(user.id, filters, page, per),
+  ]);
+  const days = ledger.days.map((d) => ({ ...d, label: dayLabel(d.date, options.today) }));
+  const filtered = hasFilters(filters);
+
   return (
-    <PagePlaceholder
-      title="Transactions"
-      description="Every expense, plus money moved for lending, loans and savings. Newest first."
-      actions={<NewExpenseButton />}
-    />
+    <div className="flex flex-col gap-[18px]">
+      <PageHeader
+        title="Transactions"
+        description="Every expense, plus money moved for lending, loans and savings. Newest first."
+        actions={<NewExpenseButton options={options} />}
+      />
+
+      <LedgerFilters
+        filters={filters}
+        categories={options.categories}
+        methods={options.methods}
+        today={options.today}
+      />
+
+      <LedgerTotals totals={ledger.totals} />
+
+      <KindsHelp />
+
+      <div className="rounded-[18px] border bg-card px-[18px] py-4">
+        {ledger.total === 0 ? (
+          <p className="px-2 py-[22px] text-center text-sm text-muted-foreground">
+            {filtered
+              ? `Nothing matches these filters.${filters.from || filters.to ? " Try a wider date range." : ""}`
+              : "No transactions yet. Add your first expense above."}
+          </p>
+        ) : (
+          <>
+            <LedgerList days={days} options={options} />
+            <LedgerPagination
+              page={ledger.page}
+              pages={ledger.pages}
+              per={ledger.per}
+              offset={ledger.offset}
+              rowCount={ledger.rowCount}
+              total={ledger.total}
+            />
+          </>
+        )}
+      </div>
+    </div>
   );
 }
