@@ -17,6 +17,7 @@
     "db:test:verify": "node scripts/with-test-db.mjs tsx scripts/verify-schema.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:int": "node scripts/with-test-db.mjs vitest run --config vitest.integration.config.ts",
     "test:e2e": "firebase emulators:exec --only auth --project demo-hisabnikash \"node scripts/with-test-db.mjs playwright test\"",
     "test:e2e:run": "node scripts/with-test-db.mjs playwright test"
   },

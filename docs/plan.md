@@ -45,7 +45,7 @@ Do not touch other features.
 
 ## Phase 2: Expenses
 
-- [ ] **T2.1 Expense CRUD**
+- [x] **T2.1 Expense CRUD**
   - Read: `docs/specs/02-expenses.md` (FR-2.1–2.3, Data & API, BR)
   - Build: `features/expenses/{schema.ts, actions.ts, components/ExpenseDialog.tsx}`, ownership checks
   - Done when: AT-2.1, AT-2.6, AT-1.3 pass

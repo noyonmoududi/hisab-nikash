@@ -57,6 +57,11 @@ jobs:
         env:
           TEST_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
 
+      - name: Integration (Server Actions)
+        run: pnpm test:int
+        env:
+          TEST_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+
       - name: Playwright (Auth Emulator)
         run: pnpm test:e2e
         env:

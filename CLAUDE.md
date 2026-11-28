@@ -23,6 +23,7 @@ pnpm db:studio           # prisma studio
 pnpm dev                 # start Next.js
 pnpm lint                # ESLint + tsc --noEmit
 pnpm test                # Vitest unit tests
+pnpm test:int            # Vitest integration tests: Server Actions against the Neon test branch
 pnpm test:e2e            # Playwright (uses TEST_DATABASE_URL = Neon test branch, and the Auth emulator)
 pnpm db:migrate          # prisma migrate dev (against the Neon dev branch via DIRECT_URL)
 pnpm db:seed             # prisma/seed.ts
