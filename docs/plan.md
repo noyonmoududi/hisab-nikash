@@ -20,7 +20,7 @@ Do not touch other features.
   - Read: `docs/architecture.md` (Project structure, Stack)
   - Build: `create-next-app` (TS, App Router, Tailwind, ESLint, `src/` off), pnpm, Prettier, `shadcn init` (+ button, card, dialog, form, input, select, textarea, popover, calendar, dropdown-menu, alert-dialog, badge, progress, tabs, toggle-group, command, collapsible, pagination, skeleton, sonner, chart, sheet, checkbox, alert), next-themes, fonts via `next/font`, folder skeleton, `.env.example`
   - Done when: `pnpm dev` shows a placeholder page; `pnpm lint` passes
-- [ ] **T0.2 Database and Prisma**
+- [x] **T0.2 Database and Prisma**
   - Read: `docs/architecture.md` (Data model), `prisma/schema.prisma`, `docs/sql/ledger_entry_view.sql`, `docs/specs/10-persistence.md` (Database operations)
   - Read also: `docs/specs/10-persistence.md` ("Neon setup")
   - Build: `.env` from `.env.example` with the Neon `dev` and `test` URLs, `lib/db.ts`, first migration from the schema, a second raw-SQL migration with the view and indexes, scripts `db:migrate`, `db:test:migrate`, `db:seed`, `db:studio`, `prisma/seed.ts`
