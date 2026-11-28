@@ -67,6 +67,11 @@ export async function signIn(context: BrowserContext, user: TestUser, baseURL: s
   ]);
 }
 
+/** Revokes every session of `firebaseUid` in the emulator (AT-1.5). */
+export async function revokeSessions(firebaseUid: string): Promise<void> {
+  await adminAuth().revokeRefreshTokens(firebaseUid);
+}
+
 /** Deletes every account in the emulator project. */
 export async function clearEmulatorUsers(): Promise<void> {
   const res = await fetch(
