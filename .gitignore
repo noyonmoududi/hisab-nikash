@@ -51,3 +51,6 @@ next-env.d.ts
 /blob-report/
 firebase-debug.log
 firebase-debug.*.log
+
+# GitHub
+/.github/
