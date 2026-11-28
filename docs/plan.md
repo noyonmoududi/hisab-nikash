@@ -25,7 +25,7 @@ Do not touch other features.
   - Read also: `docs/specs/10-persistence.md` ("Neon setup")
   - Build: `.env` from `.env.example` with the Neon `dev` and `test` URLs, `lib/db.ts`, first migration from the schema, a second raw-SQL migration with the view and indexes, scripts `db:migrate`, `db:test:migrate`, `db:seed`, `db:studio`, `prisma/seed.ts`
   - Done when: `pnpm db:migrate && pnpm db:seed` works against the `dev` branch and AT-10.5 passes against the `test` branch
-- [ ] **T0.3 Test harness**
+- [x] **T0.3 Test harness**
   - Build: Vitest config, Playwright config, Firebase Auth Emulator in `firebase.json`, helpers to create a signed-in test user and truncate tables between tests (Neon `test` branch), GitHub Actions workflow (lint, unit, e2e on a temporary Neon branch created and deleted per run)
   - Done when: a sample unit test and a sample e2e test pass locally and in CI
 - [ ] **T0.4 Domain library**

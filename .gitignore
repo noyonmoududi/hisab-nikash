@@ -43,3 +43,11 @@ next-env.d.ts
 
 # local tool output
 /.playwright-mcp
+
+# e2e / emulator output
+/.next-e2e/
+/test-results/
+/playwright-report/
+/blob-report/
+firebase-debug.log
+firebase-debug.*.log

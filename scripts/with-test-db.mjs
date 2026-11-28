@@ -1,11 +1,16 @@
 // Run a command against the Neon `test` branch.
-// Usage: node --env-file=.env scripts/with-test-db.mjs <command> [...args]
+// Usage: node scripts/with-test-db.mjs <command> [...args]
+// Loads .env when present (local); in CI the variables come from the workflow.
 //
 // Points DATABASE_URL and DIRECT_URL at TEST_DATABASE_URL for the child process.
 // Refuses to run when TEST_DATABASE_URL is missing or targets the same Neon endpoint
 // as the dev URLs, so tests can never touch `dev` or `main` by accident.
 
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+
+// Existing env vars win over .env (same as --env-file).
+if (existsSync(".env")) process.loadEnvFile(".env");
 
 function endpointOf(url) {
   try {
@@ -22,7 +27,7 @@ function fail(message) {
 }
 
 const [cmd, ...args] = process.argv.slice(2);
-if (!cmd) fail("Usage: node --env-file=.env scripts/with-test-db.mjs <command> [...args]");
+if (!cmd) fail("Usage: node scripts/with-test-db.mjs <command> [...args]");
 
 const testUrl = process.env.TEST_DATABASE_URL;
 if (!testUrl || testUrl.includes("USER:PASSWORD")) fail("TEST_DATABASE_URL is not set.");
