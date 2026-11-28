@@ -28,7 +28,7 @@ Do not touch other features.
 - [x] **T0.3 Test harness**
   - Build: Vitest config, Playwright config, Firebase Auth Emulator in `firebase.json`, helpers to create a signed-in test user and truncate tables between tests (Neon `test` branch), GitHub Actions workflow (lint, unit, e2e on a temporary Neon branch created and deleted per run)
   - Done when: a sample unit test and a sample e2e test pass locally and in CI
-- [ ] **T0.4 Domain library**
+- [x] **T0.4 Domain library**
   - Read: `docs/specs/05-debts.md` (Formulas), `docs/specs/06-dashboard.md` (Formulas), `docs/architecture.md` (Conventions)
   - Build: `lib/domain/{money.ts, dates.ts, debt.ts, pace.ts, goal.ts}`: `formatMoney`, `compactMoney`, `todayInDhaka`, `emi`, `debtInfo`, `interestShare`, `pace`, `neededPerMonth`
   - Done when: unit tests cover the check values in spec 05 (EMI 879.16 and 9,321.57) and lakh/international formatting
