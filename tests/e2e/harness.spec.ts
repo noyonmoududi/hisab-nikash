@@ -11,7 +11,8 @@ test("signed-in test user has a session cookie and a User row", async ({ page, c
   expect(row?.firebaseUid).toBe(user.firebaseUid);
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "HisabNikash" })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 });
 
 test("tables are truncated between tests", async () => {

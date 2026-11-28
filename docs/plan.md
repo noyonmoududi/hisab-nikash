@@ -39,7 +39,7 @@ Do not touch other features.
   - Read: `docs/specs/01-auth.md`
   - Build: `lib/auth/{firebase-client.ts, firebase-admin.ts, require-user.ts}`, `/api/auth/session` (POST, DELETE), `middleware.ts`, `/login` page, first-sign-in defaults transaction
   - Done when: AT-1.1, AT-1.2, AT-1.4, AT-1.5 pass
-- [ ] **T1.2 App shell**
+- [x] **T1.2 App shell**
   - Build: `(app)/layout.tsx` with sidebar (sheet on mobile), account menu, theme toggle, empty quick-add slot, `error.tsx` and `not-found.tsx`
   - Done when: every route renders a placeholder behind auth; keyboard navigation works
 

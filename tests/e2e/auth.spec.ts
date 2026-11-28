@@ -47,7 +47,8 @@ test("AT-1.2 new Google user gets defaults and lands on /dashboard", async ({ pa
 
   // First hit compiles /api/auth/session and /dashboard in `next dev`; allow for it.
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
-  await expect(page.getByText("Rahim", { exact: false }).first()).toBeVisible();
+  // FR-1.6: the display name comes from the token and shows on the account card (FR-1.4).
+  await expect(page.getByRole("button", { name: "Account menu" })).toContainText("Rahim Uddin");
 
   const user = await testDb.user.findFirstOrThrow({
     where: { email: "rahim@test.local" },
@@ -79,7 +80,8 @@ test("AT-1.4 sign out clears the cookie and /dashboard then redirects to /login"
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/dashboard$/);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect((await context.cookies()).find((c) => c.name === SESSION_COOKIE)).toBeUndefined();
 

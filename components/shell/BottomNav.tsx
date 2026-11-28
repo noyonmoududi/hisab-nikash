@@ -1,0 +1,44 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+import { cn } from "@/lib/utils";
+
+import { MAIN_NAV, isNavActive } from "./nav-items";
+
+/**
+ * Mobile (< md) floating bottom nav from the design prototype (`#nav` at ≤ 820 px):
+ * near-black pill, icon-only tabs, lime icon on a faint lime tint when active.
+ */
+export function BottomNav() {
+  const pathname = usePathname();
+
+  return (
+    <nav
+      aria-label="Tabs"
+      className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 md:hidden"
+    >
+      <ul className="flex items-center justify-around rounded-3xl bg-[#0c1f16] p-2 shadow-[0_12px_30px_rgba(5,25,16,0.35)] dark:border dark:border-[#2a4236] dark:bg-[#17291f]">
+        {MAIN_NAV.map(({ href, label, icon: Icon }) => {
+          const active = isNavActive(pathname, href);
+          return (
+            <li key={href} className="flex-1">
+              <Link
+                href={href}
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex justify-center rounded-2xl py-2.5 transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime",
+                  active ? "bg-lime/14 text-lime" : "text-[#9fb5a9] hover:text-white",
+                )}
+              >
+                <Icon className="size-[21px]" aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

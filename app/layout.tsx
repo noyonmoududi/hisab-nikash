@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Figtree, Unbounded } from "next/font/google";
 
 import { ThemeProvider } from "@/components/theme-provider";
@@ -21,6 +21,17 @@ export const metadata: Metadata = {
   description: "A private spending tracker in BDT (৳).",
 };
 
+// viewport-fit=cover exposes env(safe-area-inset-*) for the mobile bottom nav.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f9f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a1410" },
+  ],
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -32,7 +43,9 @@ export default function RootLayout({
       className={`${figtree.variable} ${unbounded.variable}`}
       suppressHydrationWarning
     >
-      <body className="antialiased">
+      {/* Browser extensions (Grammarly, ColorZilla, password managers) add attributes to
+          <body> before hydration. This only silences <body>'s own attributes, not its children. */}
+      <body className="antialiased" suppressHydrationWarning>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
