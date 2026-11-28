@@ -1,0 +1,221 @@
+// HisabNikash database schema. Source of truth: docs/architecture.md (Data model).
+// Raw-SQL migrations add: docs/sql/ledger_entry_view.sql, the partial unique index for ALL budgets,
+// and case-insensitive unique indexes on lower(name) for Category, PaymentMethod and Person.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["views"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum NumberFormat {
+  LAKH
+  INTL
+}
+
+enum AiLang {
+  EN
+  BN
+}
+
+enum DebtKind {
+  LENT
+  BORROWED
+  LOAN
+}
+
+enum BudgetScope {
+  CATEGORY
+  ALL
+}
+
+model User {
+  id          String          @id @default(cuid())
+  firebaseUid String          @unique
+  email       String?
+  createdAt   DateTime        @default(now())
+  settings    UserSettings?
+  categories  Category[]
+  methods     PaymentMethod[]
+  people      Person[]
+  expenses    Expense[]
+  budgets     Budget[]
+  goals       Goal[]
+  debts       Debt[]
+  aiRequests  AiRequest[]
+}
+
+model UserSettings {
+  userId          String       @id
+  currency        String       @default("৳") @db.VarChar(4)
+  numberFormat    NumberFormat @default(LAKH)
+  defaultMethodId String?
+  alertPct        Int          @default(80)
+  aiLang          AiLang       @default(EN)
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  userId    String
+  name      String    @db.VarChar(30)
+  color     String    @db.VarChar(7)
+  sortOrder Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses  Expense[]
+  budget    Budget?
+
+  @@unique([userId, name])
+}
+
+model PaymentMethod {
+  id          String        @id @default(cuid())
+  userId      String
+  name        String        @db.VarChar(30)
+  sortOrder   Int
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses    Expense[]
+  debts       Debt[]
+  payments    DebtPayment[]
+  goalEntries GoalEntry[]
+
+  @@unique([userId, name])
+}
+
+model Person {
+  id     String @id @default(cuid())
+  userId String
+  name   String @db.VarChar(60)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  debts  Debt[]
+
+  @@unique([userId, name])
+}
+
+model Expense {
+  id         String         @id @default(cuid())
+  userId     String
+  amount     Decimal        @db.Decimal(14, 2)
+  date       DateTime       @db.Date
+  categoryId String
+  methodId   String?
+  note       String?        @db.VarChar(120)
+  isDemo     Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  method     PaymentMethod? @relation(fields: [methodId], references: [id], onDelete: Restrict)
+
+  @@index([userId, date])
+  @@index([userId, categoryId, date])
+}
+
+model Budget {
+  id         String      @id @default(cuid())
+  userId     String
+  scope      BudgetScope
+  categoryId String?     @unique
+  limit      Decimal     @db.Decimal(14, 2)
+  isDemo     Boolean     @default(false)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  // migration adds: CREATE UNIQUE INDEX budget_one_all_per_user ON "Budget"("userId") WHERE scope = 'ALL';
+}
+
+model Goal {
+  id       String      @id @default(cuid())
+  userId   String
+  name     String      @db.VarChar(60)
+  target   Decimal     @db.Decimal(14, 2)
+  deadline DateTime?   @db.Date
+  isDemo   Boolean     @default(false)
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries  GoalEntry[]
+}
+
+model GoalEntry {
+  id        String         @id @default(cuid())
+  goalId    String
+  userId    String
+  amount    Decimal        @db.Decimal(14, 2) // + deposit, − withdrawal
+  date      DateTime       @db.Date
+  methodId  String?
+  isOpening Boolean        @default(false)
+  goal      Goal           @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  method    PaymentMethod? @relation(fields: [methodId], references: [id], onDelete: Restrict)
+
+  @@index([userId, date])
+}
+
+model Debt {
+  id             String         @id @default(cuid())
+  userId         String
+  kind           DebtKind
+  personId       String
+  amount         Decimal        @db.Decimal(14, 2)
+  date           DateTime       @db.Date
+  dueDate        DateTime?      @db.Date
+  note           String?        @db.VarChar(120)
+  methodId       String?
+  countsInTotals Boolean        @default(true)
+  ratePct        Decimal?       @db.Decimal(5, 2)
+  tenureMonths   Int?
+  isDemo         Boolean        @default(false)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person         Person         @relation(fields: [personId], references: [id], onDelete: Restrict)
+  method         PaymentMethod? @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  payments       DebtPayment[]
+
+  @@index([userId, kind])
+}
+
+model DebtPayment {
+  id       String         @id @default(cuid())
+  debtId   String
+  userId   String
+  amount   Decimal        @db.Decimal(14, 2)
+  date     DateTime       @db.Date
+  methodId String?
+  note     String?        @db.VarChar(120)
+  debt     Debt           @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  method   PaymentMethod? @relation(fields: [methodId], references: [id], onDelete: Restrict)
+
+  @@index([userId, date])
+}
+
+model AiRequest {
+  id           String   @id @default(cuid())
+  userId       String
+  feature      String   @db.VarChar(30)
+  model        String
+  inputTokens  Int
+  outputTokens Int
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Read-only SQL view, created by docs/sql/ledger_entry_view.sql in a migration.
+view LedgerEntry {
+  key            String   @unique
+  userId         String
+  source         String // expense | debt | payment | goal
+  sourceId       String
+  parentId       String? // debt or goal id for payments and goal entries
+  kind           String // expense, lent, lent_back, borrowed, repaid, loan_in, emi, saved, withdrawn
+  flow           Int // +1 in, -1 out
+  amount         Decimal  @db.Decimal(14, 2)
+  date           DateTime @db.Date
+  title          String
+  categoryId     String?
+  methodId       String?
+  note           String?
+  countsInTotals Boolean
+}

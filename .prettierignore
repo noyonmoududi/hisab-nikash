@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+build
+pnpm-lock.yaml
+next-env.d.ts
+components/ui
+docs
+prisma/migrations
+CLAUDE.md
+.playwright-mcp

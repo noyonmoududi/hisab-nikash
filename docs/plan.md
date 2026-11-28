@@ -1,0 +1,128 @@
+# HisabNikash build plan
+
+Work top to bottom. Full prompts for every step are in `docs/prompts.md`. One task per Claude Code session (run `/clear` between tasks). Each task lists the specs to read, what to build, and when it is done. Tick `[x]` when the task is merged.
+
+**Prompt template for every task**
+
+```text
+Read CLAUDE.md, docs/plan.md task <ID>, and the specs it lists.
+Plan first: list the files you will create or change and any open questions. Wait for my OK.
+Then write the tests for the listed AT ids (they should fail), implement until they pass,
+run `pnpm lint && pnpm test` (and the e2e tests listed), and tick the task in docs/plan.md.
+Do not touch other features.
+```
+
+---
+
+## Phase 0: Foundation
+
+- [x] **T0.1 Scaffold the project**
+  - Read: `docs/architecture.md` (Project structure, Stack)
+  - Build: `create-next-app` (TS, App Router, Tailwind, ESLint, `src/` off), pnpm, Prettier, `shadcn init` (+ button, card, dialog, form, input, select, textarea, popover, calendar, dropdown-menu, alert-dialog, badge, progress, tabs, toggle-group, command, collapsible, pagination, skeleton, sonner, chart, sheet, checkbox, alert), next-themes, fonts via `next/font`, folder skeleton, `.env.example`
+  - Done when: `pnpm dev` shows a placeholder page; `pnpm lint` passes
+- [ ] **T0.2 Database and Prisma**
+  - Read: `docs/architecture.md` (Data model), `prisma/schema.prisma`, `docs/sql/ledger_entry_view.sql`, `docs/specs/10-persistence.md` (Database operations)
+  - Read also: `docs/specs/10-persistence.md` ("Neon setup")
+  - Build: `.env` from `.env.example` with the Neon `dev` and `test` URLs, `lib/db.ts`, first migration from the schema, a second raw-SQL migration with the view and indexes, scripts `db:migrate`, `db:test:migrate`, `db:seed`, `db:studio`, `prisma/seed.ts`
+  - Done when: `pnpm db:migrate && pnpm db:seed` works against the `dev` branch and AT-10.5 passes against the `test` branch
+- [ ] **T0.3 Test harness**
+  - Build: Vitest config, Playwright config, Firebase Auth Emulator in `firebase.json`, helpers to create a signed-in test user and truncate tables between tests (Neon `test` branch), GitHub Actions workflow (lint, unit, e2e on a temporary Neon branch created and deleted per run)
+  - Done when: a sample unit test and a sample e2e test pass locally and in CI
+- [ ] **T0.4 Domain library**
+  - Read: `docs/specs/05-debts.md` (Formulas), `docs/specs/06-dashboard.md` (Formulas), `docs/architecture.md` (Conventions)
+  - Build: `lib/domain/{money.ts, dates.ts, debt.ts, pace.ts, goal.ts}`: `formatMoney`, `compactMoney`, `todayInDhaka`, `emi`, `debtInfo`, `interestShare`, `pace`, `neededPerMonth`
+  - Done when: unit tests cover the check values in spec 05 (EMI 879.16 and 9,321.57) and lakh/international formatting
+
+## Phase 1: Auth and shell
+
+- [ ] **T1.1 Firebase auth and sessions**
+  - Read: `docs/specs/01-auth.md`
+  - Build: `lib/auth/{firebase-client.ts, firebase-admin.ts, require-user.ts}`, `/api/auth/session` (POST, DELETE), `middleware.ts`, `/login` page, first-sign-in defaults transaction
+  - Done when: AT-1.1, AT-1.2, AT-1.4, AT-1.5 pass
+- [ ] **T1.2 App shell**
+  - Build: `(app)/layout.tsx` with sidebar (sheet on mobile), account menu, theme toggle, empty quick-add slot, `error.tsx` and `not-found.tsx`
+  - Done when: every route renders a placeholder behind auth; keyboard navigation works
+
+## Phase 2: Expenses
+
+- [ ] **T2.1 Expense CRUD**
+  - Read: `docs/specs/02-expenses.md` (FR-2.1–2.3, Data & API, BR)
+  - Build: `features/expenses/{schema.ts, actions.ts, components/ExpenseDialog.tsx}`, ownership checks
+  - Done when: AT-2.1, AT-2.6, AT-1.3 pass
+- [ ] **T2.2 History, filters, pagination**
+  - Read: spec 02 (FR-2.4–2.9, FR-2.11)
+  - Build: `features/expenses/queries.ts` (`listLedger` on `LedgerEntry`), `/transactions` page, filters bar bound to search params, totals, pagination, kinds help
+  - Done when: AT-2.2, AT-2.3, AT-2.4 pass
+- [ ] **T2.3 CSV export**
+  - Read: spec 02 (FR-2.10)
+  - Build: `/api/export/[kind]` for `csv` (streamed)
+  - Done when: AT-2.5 passes
+
+## Phase 3: Settings
+
+- [ ] **T3.1 General preferences**
+  - Read: `docs/specs/09-settings.md` (General preferences)
+  - Build: `features/settings` general form; `formatMoney` reads settings
+  - Done when: AT-9.4, AT-9.5 pass
+- [ ] **T3.2 Option lists**
+  - Read: spec 09 (Option lists, Rename and delete effects)
+  - Build: categories, methods, people lists with add, rename, recolour, delete-with-move
+  - Done when: AT-9.1, AT-9.2, AT-9.3, AT-9.6, AT-10.4 pass
+
+## Phase 4: Budgets and savings
+
+- [ ] **T4.1 Budgets**
+  - Read: `docs/specs/03-budgets.md`
+  - Done when: AT-3.1 – AT-3.5 pass
+- [ ] **T4.2 Savings goals**
+  - Read: `docs/specs/04-savings.md`
+  - Done when: AT-4.1 – AT-4.5 pass
+
+## Phase 5: Lent, borrowed & loans
+
+- [ ] **T5.1 Debt records and unified dialog**
+  - Read: `docs/specs/05-debts.md` (FR-5.1–5.3, 5.5, 5.7–5.9)
+  - Done when: AT-5.1, AT-5.2, AT-5.4 pass
+- [ ] **T5.2 Payments, EMI, history, loan interest**
+  - Read: spec 05 (FR-5.4, 5.6, Formulas, BR)
+  - Build: payments CRUD, Pay 1 EMI, collapsible history, `interestBetween` used by budgets and dashboard
+  - Done when: AT-5.3, AT-5.5 pass
+
+## Phase 6: Dashboard and analytics
+
+- [ ] **T6.1 Dashboard**
+  - Read: `docs/specs/06-dashboard.md`
+  - Build: `getDashboard`, tiles, 30-day chart, budgets panel, recent list, welcome banner, `loadExampleData` / `removeExampleData`
+  - Done when: AT-6.1 – AT-6.4 pass
+- [ ] **T6.2 Analytics**
+  - Read: `docs/specs/07-analytics.md`
+  - Done when: AT-7.1 – AT-7.4 pass
+
+## Phase 7: AI
+
+- [ ] **T7.1 AI foundation**
+  - Read: `docs/specs/08-ai.md` (Shared setup, BR)
+  - Build: `lib/ai/{client.ts, quota.ts, snapshot.ts, tools.ts, prompts.ts}`, fake client for tests, `aiEnabled` flag in layout
+  - Done when: AT-8.4 passes
+- [ ] **T7.2 Quick add**
+  - Read: spec 08 (Quick add)
+  - Done when: AT-8.1, AT-8.2, AT-8.3 pass
+- [ ] **T7.3 Insights and budget suggestions**
+  - Read: spec 08 (Insights, Budget suggestions)
+  - Done when: insights stream in the dashboard card; suggestions apply via `applyBudgetSuggestions`
+- [ ] **T7.4 Chat assistant**
+  - Read: spec 08 (Chat assistant)
+  - Done when: AT-8.5, AT-8.6 pass
+
+## Phase 8: Data and release
+
+- [ ] **T8.1 Backup, restore, delete all**
+  - Read: `docs/specs/10-persistence.md`
+  - Done when: AT-10.1 – AT-10.3 pass
+- [ ] **T8.2 Hardening**
+  - Build: security review (subagent: "find any query without userId, any client import of server code, any secret in client bundles"), accessibility pass (axe in Playwright), performance check with 10,000 seeded expenses
+  - Done when: review findings fixed; NFR-4 measured
+- [ ] **T8.3 Deploy to production**
+  - Read: `docs/specs/10-persistence.md` ("Neon setup", step 6)
+  - Build: Vercel project with Neon `main` pooled + direct URLs, `prisma migrate deploy` in the build step, Firebase authorised domains, Sentry
+  - Done when: AT-10.5 passes on `main`; production sign-in, add expense and AI quick add work end to end
