@@ -1,18 +1,26 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/shell/PageHeader";
+import { CategoriesCard } from "@/features/settings/components/CategoriesCard";
 import { GeneralSettingsForm } from "@/features/settings/components/GeneralSettingsForm";
-import { getSettings, listMethods } from "@/features/settings/queries";
+import { MethodsCard } from "@/features/settings/components/MethodsCard";
+import { PeopleCard } from "@/features/settings/components/PeopleCard";
+import { SettingsPanel } from "@/features/settings/components/SettingsPanel";
+import { getOptionLists, getSettings } from "@/features/settings/queries";
 import { requireUser } from "@/lib/auth/require-user";
 
 export const metadata: Metadata = { title: "Settings · HisabNikash" };
 
-// Spec 09; task T3.1 (General). T3.2 adds the option-list cards, spec 10 the Data card.
-// Layout from the design prototype: `.grid.two` of panels.
+// Spec 09; tasks T3.1 (General) and T3.2 (option lists). Spec 10 adds the Data card.
+// Layout from the design prototype: two `.grid.two` rows of panels,
+// General | Payment methods, then Expense categories | People & lenders.
+
+const ROW = "grid grid-cols-1 gap-3.5 min-[901px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [settings, methods] = await Promise.all([getSettings(user.id), listMethods(user.id)]);
+  const [settings, lists] = await Promise.all([getSettings(user.id), getOptionLists(user.id)]);
+  const methods = lists.methods.map(({ id, name }) => ({ id, name }));
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -21,16 +29,21 @@ export default async function SettingsPage() {
         description="Set your preferences and edit the lists that appear in every form: categories, payment methods and people."
       />
 
-      <div className="grid grid-cols-1 gap-3.5 min-[901px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <section
-          aria-labelledby="settings-general"
-          className="min-w-0 rounded-[18px] border bg-card px-[18px] py-4"
-        >
-          <h2 id="settings-general" className="mb-2.5 font-heading text-base font-semibold">
-            General
-          </h2>
-          <GeneralSettingsForm settings={settings} methods={methods} />
-        </section>
+      <div className={ROW}>
+        <SettingsPanel id="settings-general" title="General">
+          {/* Keyed so a default moved by deleting a method (FR-9.6) shows up in the form. */}
+          <GeneralSettingsForm
+            key={settings.defaultMethodId ?? ""}
+            settings={settings}
+            methods={methods}
+          />
+        </SettingsPanel>
+        <MethodsCard methods={lists.methods} />
+      </div>
+
+      <div className={ROW}>
+        <CategoriesCard categories={lists.categories} />
+        <PeopleCard people={lists.people} />
       </div>
     </div>
   );

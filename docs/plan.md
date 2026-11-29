@@ -64,7 +64,7 @@ Do not touch other features.
   - Read: `docs/specs/09-settings.md` (General preferences)
   - Build: `features/settings` general form; `formatMoney` reads settings
   - Done when: AT-9.4, AT-9.5 pass
-- [ ] **T3.2 Option lists**
+- [x] **T3.2 Option lists**
   - Read: spec 09 (Option lists, Rename and delete effects)
   - Build: categories, methods, people lists with add, rename, recolour, delete-with-move
   - Done when: AT-9.1, AT-9.2, AT-9.3, AT-9.6, AT-10.4 pass
