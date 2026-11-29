@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/shell/PageHeader";
+import { DownloadCsvButton } from "@/features/expenses/components/DownloadCsvButton";
 import { KindsHelp } from "@/features/expenses/components/KindsHelp";
 import { LedgerFilters } from "@/features/expenses/components/LedgerFilters";
 import { LedgerList } from "@/features/expenses/components/LedgerList";
@@ -13,7 +14,7 @@ import { requireUser } from "@/lib/auth/require-user";
 
 export const metadata: Metadata = { title: "Transactions · HisabNikash" };
 
-// Spec 02 FR-2.4–2.9, FR-2.11; task T2.2. Filters live in the URL (ADR-10): this Server
+// Spec 02 FR-2.4–2.11; tasks T2.2, T2.3. Filters live in the URL (ADR-10): this Server
 // Component parses them, reads one page of LedgerEntry and renders the list.
 
 export default async function TransactionsPage({
@@ -35,7 +36,12 @@ export default async function TransactionsPage({
       <PageHeader
         title="Transactions"
         description="Every expense, plus money moved for lending, loans and savings. Newest first."
-        actions={<NewExpenseButton options={options} />}
+        actions={
+          <>
+            <DownloadCsvButton filters={filters} />
+            <NewExpenseButton options={options} />
+          </>
+        }
       />
 
       <LedgerFilters

@@ -53,7 +53,7 @@ Do not touch other features.
   - Read: spec 02 (FR-2.4–2.9, FR-2.11)
   - Build: `features/expenses/queries.ts` (`listLedger` on `LedgerEntry`), `/transactions` page, filters bar bound to search params, totals, pagination, kinds help
   - Done when: AT-2.2, AT-2.3, AT-2.4 pass
-- [ ] **T2.3 CSV export**
+- [x] **T2.3 CSV export**
   - Read: spec 02 (FR-2.10)
   - Build: `/api/export/[kind]` for `csv` (streamed)
   - Done when: AT-2.5 passes

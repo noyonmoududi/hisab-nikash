@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { addDays, todayInDhaka } from "../../lib/domain/dates";
 import { testDb } from "../helpers/db";
 import { seedOptions, type SeededOptions } from "../helpers/seed";
@@ -165,4 +167,47 @@ test("T2.2 edit from the row menu opens the filled form and saves", async ({ pag
   await expect(page.getByText("Expense updated")).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("ledger-row")).toContainText("−৳300");
+});
+
+test("AT-2.5 Lending filter → Download CSV: header + only lending rows", async ({ page, user }) => {
+  const options = await seedOptions(user.id);
+  const today = todayInDhaka();
+  await seedExpenses(user.id, options, 2);
+  const rakib = await testDb.person.create({ data: { userId: user.id, name: "Rakib" } });
+  const lent = await testDb.debt.create({
+    data: { userId: user.id, kind: "LENT", personId: rakib.id, amount: "2000", date: day(today) },
+  });
+  await testDb.debtPayment.create({
+    data: { userId: user.id, debtId: lent.id, amount: "500", date: day(today) },
+  });
+  await testDb.debt.create({
+    data: {
+      userId: user.id,
+      kind: "BORROWED",
+      personId: rakib.id,
+      amount: "700",
+      date: day(today),
+    },
+  });
+
+  await page.goto("/transactions");
+  await page.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "All lending" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("kind") === "g:Lending");
+  await expect(page.getByTestId("ledger-row")).toHaveCount(2);
+
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download CSV" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe(`hisabnikash-${today}.csv`);
+
+  const text = (await readFile(await download.path(), "utf8")).replace(/^﻿/, "");
+  const lines = text.split("\r\n").filter(Boolean);
+  expect(lines[0]).toBe("Date,Type,Description,Category,In/Out,Amount,Method,Counted,Note");
+  expect(
+    lines
+      .slice(1)
+      .map((l) => l.split(",")[1])
+      .sort(),
+  ).toEqual(["Lent", "Received back"]);
 });

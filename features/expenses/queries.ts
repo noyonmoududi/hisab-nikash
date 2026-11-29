@@ -117,6 +117,16 @@ const FROM = Prisma.sql`
   FROM "LedgerEntry" l
   LEFT JOIN "Category" c ON c."id" = l."categoryId"`;
 
+/** Columns of a `LedgerRow`; needs `m` = `LEFT JOIN "PaymentMethod" m`. */
+const ROW_COLUMNS = Prisma.sql`
+  l."key", l."source", l."sourceId", l."parentId", l."kind", l."flow",
+  l."amount"::text AS "amount",
+  to_char(l."date", 'YYYY-MM-DD') AS "date",
+  l."title", l."categoryId",
+  c."name" AS "categoryName", c."color" AS "categoryColor",
+  l."methodId", m."name" AS "methodName",
+  l."note", l."countsInTotals"`;
+
 type TotalsRow = { entries: number; spending: string; moneyOut: string; moneyIn: string };
 type DayRow = { date: string; spent: string };
 
@@ -151,14 +161,7 @@ export async function listLedger(
     totals.entries === 0
       ? []
       : await prisma.$queryRaw<LedgerRow[]>`
-          SELECT
-            l."key", l."source", l."sourceId", l."parentId", l."kind", l."flow",
-            l."amount"::text AS "amount",
-            to_char(l."date", 'YYYY-MM-DD') AS "date",
-            l."title", l."categoryId",
-            c."name" AS "categoryName", c."color" AS "categoryColor",
-            l."methodId", m."name" AS "methodName",
-            l."note", l."countsInTotals"
+          SELECT ${ROW_COLUMNS}
           ${FROM}
           LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId"
           WHERE ${where}
@@ -195,4 +198,38 @@ export async function listLedger(
     offset,
     rowCount: rows.length,
   };
+}
+
+// ---------- CSV export (FR-2.10) ----------
+
+export const EXPORT_BATCH_SIZE = 1000;
+
+/**
+ * Every row of the filtered history in list order (`date DESC, key DESC`), in batches of
+ * `batchSize` (spec 02 edge cases: large exports stream in batches of 1,000). Keyset
+ * pagination on `(date, key)`, so rows added mid-export never shift or repeat a batch.
+ */
+export async function* ledgerBatches(
+  userId: string,
+  filters: LedgerFilters,
+  batchSize = EXPORT_BATCH_SIZE,
+): AsyncGenerator<LedgerRow[]> {
+  const where = whereSql(userId, filters);
+  let after: { date: string; key: string } | null = null;
+  for (;;) {
+    const cursor: Prisma.Sql = after
+      ? Prisma.sql`AND (l."date", l."key") < (${after.date}::date, ${after.key})`
+      : Prisma.empty;
+    const rows: LedgerRow[] = await prisma.$queryRaw<LedgerRow[]>`
+      SELECT ${ROW_COLUMNS}
+      ${FROM}
+      LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId"
+      WHERE ${where} ${cursor}
+      ORDER BY l."date" DESC, l."key" DESC
+      LIMIT ${batchSize}`;
+    if (rows.length > 0) yield rows;
+    if (rows.length < batchSize) return;
+    const last = rows.at(-1)!;
+    after = { date: last.date, key: last.key };
+  }
 }
