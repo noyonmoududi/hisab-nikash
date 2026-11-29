@@ -1,0 +1,85 @@
+import { debtTotal, emi, type DebtKind } from "@/lib/domain/debt";
+import { formatMoney, type MoneySettings } from "@/lib/domain/money";
+
+// Kind-dependent copy for the debt dialog and cards: spec 05 (Entry kinds, FR-5.2, FR-5.3,
+// checkbox copy) and the design prototype's debtForm() / renderDebts(). Pure.
+
+export const KIND_TOGGLE_LABEL: Record<DebtKind, string> = {
+  LENT: "I lent",
+  BORROWED: "I borrowed",
+  LOAN: "Loan",
+};
+
+export const KIND_HELP: Record<DebtKind, string> = {
+  LENT: "You gave money to someone and they will pay it back.",
+  BORROWED: "Someone gave you money and you will pay it back.",
+  LOAN: "A loan with interest and monthly installments (EMI), usually from a bank or NGO.",
+};
+
+export const PERSON_LABEL: Record<DebtKind, string> = {
+  LENT: "Who did you lend to?",
+  BORROWED: "Who did you borrow from?",
+  LOAN: "Lender (bank, NGO or person)",
+};
+
+export const KIND_BADGE: Record<DebtKind, string> = {
+  LENT: "You lent",
+  BORROWED: "You borrowed",
+  LOAN: "Loan",
+};
+
+export function amountLabel(kind: DebtKind, symbol: string): string {
+  return `${kind === "LOAN" ? "Loan amount (principal)" : "Amount"} (${symbol})`;
+}
+
+export function dueLabel(kind: DebtKind): string {
+  return kind === "LOAN" ? "Final due date (optional)" : "Due date (optional)";
+}
+
+export function methodLabel(kind: DebtKind): string {
+  return kind === "LENT" ? "Paid from" : "Received in";
+}
+
+export function countsLabel(kind: DebtKind): string {
+  return kind === "LENT"
+    ? "Count this in my 'Money out' total"
+    : "Count this in my 'Money back in' total";
+}
+
+export function countsHelp(kind: DebtKind): string {
+  if (kind === "LENT") {
+    return "Keep ticked if you lent this after you started using HisabNikash. Untick if you lent it earlier: it is still tracked as owed to you, but it won't be counted as money going out now.";
+  }
+  const what = kind === "LOAN" ? "got this loan" : "borrowed this";
+  return `Keep ticked if you ${what} after you started using HisabNikash. Untick if it happened earlier: it is still tracked as money you owe, but it won't be counted as money coming in now.`;
+}
+
+export const EMI_HINT_EMPTY = "Enter the rate and months to see the monthly installment (EMI).";
+
+/** Lenient number parse for live form text ("10,000" → 10000). NaN when not a number. */
+function parseLoose(v: unknown): number {
+  if (typeof v === "number") return v;
+  if (typeof v !== "string") return Number.NaN;
+  const cleaned = v.replace(/,/g, "").trim();
+  return cleaned === "" ? Number.NaN : Number(cleaned);
+}
+
+/**
+ * FR-5.3 live EMI hint, e.g. "EMI ৳879 / month · total payable ৳10,550" (AT-5.1).
+ * Returns the placeholder copy until amount and tenure are valid.
+ */
+export function emiHint(
+  amount: unknown,
+  ratePct: unknown,
+  tenureMonths: unknown,
+  money?: MoneySettings,
+): string {
+  const p = parseLoose(amount);
+  const r = parseLoose(ratePct);
+  const n = parseLoose(tenureMonths);
+  const rate = Number.isFinite(r) ? r : 0;
+  if (!(p > 0) || !Number.isInteger(n) || n <= 0 || rate < 0 || rate > 100) return EMI_HINT_EMPTY;
+  const monthly = Math.round(emi(p, rate, n));
+  const total = Math.round(debtTotal({ kind: "LOAN", amount: p, ratePct: rate, tenureMonths: n }));
+  return `EMI ${formatMoney(monthly, money)} / month · total payable ${formatMoney(total, money)}`;
+}

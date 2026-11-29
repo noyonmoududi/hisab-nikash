@@ -33,3 +33,41 @@ export async function seedOptions(userId: string): Promise<SeededOptions> {
     return { categories, methods };
   });
 }
+
+export type SeedDebt = {
+  kind?: "LENT" | "BORROWED" | "LOAN";
+  person?: string;
+  amount: string;
+  date: string; // YYYY-MM-DD
+  dueDate?: string;
+  note?: string;
+  methodId?: string | null;
+  countsInTotals?: boolean;
+  ratePct?: string;
+  tenureMonths?: number;
+};
+
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+/** Creates a debt record (and its person, reusing one with the same name) for `userId`. */
+export async function seedDebt(userId: string, d: SeedDebt) {
+  const name = d.person ?? "Rakib";
+  const person =
+    (await testDb.person.findFirst({ where: { userId, name } })) ??
+    (await testDb.person.create({ data: { userId, name } }));
+  return testDb.debt.create({
+    data: {
+      userId,
+      personId: person.id,
+      kind: d.kind ?? "LENT",
+      amount: d.amount,
+      date: day(d.date),
+      dueDate: d.dueDate ? day(d.dueDate) : null,
+      note: d.note ?? null,
+      methodId: d.methodId ?? null,
+      countsInTotals: d.countsInTotals ?? true,
+      ratePct: d.ratePct ?? null,
+      tenureMonths: d.tenureMonths ?? null,
+    },
+  });
+}

@@ -1,0 +1,208 @@
+import { addDays, todayInDhaka } from "../../lib/domain/dates";
+import { testDb } from "../helpers/db";
+import { seedDebt, seedOptions } from "../helpers/seed";
+import { expect, test } from "./fixtures";
+
+// Spec 05, task T5.1: AT-5.1, AT-5.2, AT-5.4 through the UI, plus edit/delete of a record and
+// editing a debt row from /transactions (FR-2.11). Ownership and person linking (FR-5.9) are
+// covered in tests/integration/debts; tabs, sort and tiles in tests/unit/debts.
+
+test("AT-5.1 loan ৳10,000, 10%, 12 months → EMI hint ৳879 / month · total ৳10,550", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+
+  await page.goto("/debts");
+  await page.getByRole("button", { name: "+ Add record" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add lent, borrowed or loan" });
+  await expect(dialog.getByRole("radio", { name: "I lent" })).toHaveAttribute("data-state", "on");
+  await dialog.getByRole("radio", { name: "Loan" }).click();
+  await expect(dialog.getByText(/A loan with interest and monthly installments/)).toBeVisible();
+  await dialog.getByLabel("Loan amount (principal) (৳)").fill("10000");
+  await dialog.getByLabel("Interest rate (% per year)").fill("10");
+  await dialog.getByLabel("Tenure (months)").fill("12");
+  await expect(dialog.getByTestId("emi-hint")).toHaveText(
+    "EMI ৳879 / month · total payable ৳10,550",
+  );
+
+  await dialog.locator("#debt-person").fill("BRAC Bank");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Record added")).toBeVisible();
+  const card = page.getByRole("article", { name: "Loan: BRAC Bank" });
+  await expect(card).toContainText("৳10,000 at 10% for 12 months");
+  await expect(card).toContainText("EMI ৳879");
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳10,550");
+  await expect(page.getByRole("group", { name: "Loans outstanding" })).toContainText(
+    "EMI ৳879 / month",
+  );
+});
+
+test("AT-5.2 name and amount typed, switch Lent → Loan → Borrowed → values kept; saves Borrowed", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+
+  await page.goto("/debts");
+  await page.getByRole("button", { name: "+ Add record" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add lent, borrowed or loan" });
+  const person = dialog.locator("#debt-person");
+  const amount = dialog.locator("#debt-amount");
+  await dialog.getByLabel("Who did you lend to?").fill("Rakib");
+  await amount.fill("5000");
+  await dialog.getByLabel("Note").fill("Exam fees");
+
+  await dialog.getByRole("radio", { name: "Loan" }).click();
+  await expect(dialog.getByLabel("Lender (bank, NGO or person)")).toHaveValue("Rakib");
+  await expect(dialog.getByLabel("Loan amount (principal) (৳)")).toHaveValue("5000");
+  await dialog.getByLabel("Interest rate (% per year)").fill("9");
+
+  await dialog.getByRole("radio", { name: "I borrowed" }).click();
+  await expect(dialog.getByLabel("Who did you borrow from?")).toHaveValue("Rakib");
+  await expect(person).toHaveValue("Rakib");
+  await expect(amount).toHaveValue("5000");
+  await expect(dialog.getByLabel("Note")).toHaveValue("Exam fees");
+  await expect(dialog.getByLabel("Received in")).toBeVisible();
+  await expect(dialog.getByText("Count this in my 'Money back in' total")).toBeVisible();
+  await expect(dialog.getByLabel("Interest rate (% per year)")).toHaveCount(0);
+
+  // The loan draft comes back when switching to Loan again (FR-5.2).
+  await dialog.getByRole("radio", { name: "Loan" }).click();
+  await expect(dialog.getByLabel("Interest rate (% per year)")).toHaveValue("9");
+  await dialog.getByRole("radio", { name: "I borrowed" }).click();
+
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Record added")).toBeVisible();
+
+  const card = page.getByRole("article", { name: "You borrowed: Rakib" });
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳5,000");
+  await expect(card).toContainText("to pay");
+  const debts = await testDb.debt.findMany({ where: { userId: user.id } });
+  expect(debts).toHaveLength(1);
+  expect(debts[0]).toMatchObject({ kind: "BORROWED", ratePct: null, tenureMonths: null });
+  await expect(page.getByRole("group", { name: "You borrowed" })).toContainText("৳5,000");
+});
+
+test("AT-5.4 due yesterday, unpaid → first card, red Overdue; Overdue tile 1", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+  const today = todayInDhaka();
+  await seedDebt(user.id, { person: "No due", amount: "800", date: addDays(today, -20) });
+  await seedDebt(user.id, {
+    person: "Later",
+    amount: "1500",
+    date: addDays(today, -9),
+    dueDate: addDays(today, 20),
+  });
+  await seedDebt(user.id, {
+    person: "Rakib",
+    amount: "5000",
+    date: addDays(today, -40),
+    dueDate: addDays(today, -1),
+  });
+
+  await page.goto("/debts");
+  const cards = page.getByTestId("debt-card");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.first()).toHaveAttribute("aria-label", "You lent: Rakib");
+  const chip = cards.first().getByTestId("overdue-chip");
+  await expect(chip).toHaveText("Overdue · Yesterday");
+  await expect(chip).toHaveClass(/bg-destructive/);
+  await expect(cards.nth(1)).toHaveAttribute("aria-label", "You lent: Later");
+  await expect(cards.nth(2)).toHaveAttribute("aria-label", "You lent: No due");
+
+  const tile = page.getByRole("group", { name: "Overdue" });
+  await expect(tile).toContainText("1");
+  await expect(tile).toContainText("past due date");
+  await expect(page.getByRole("group", { name: "Others owe you" })).toContainText("৳7,300");
+});
+
+test("tabs bound to ?tab=; + Add record follows the open tab; Settled lists settled", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+  const today = todayInDhaka();
+  await seedDebt(user.id, { person: "Rakib", amount: "1000", date: today });
+  await seedDebt(user.id, { kind: "BORROWED", person: "Karim", amount: "2000", date: today });
+
+  await page.goto("/debts");
+  await page.getByRole("tab", { name: "Borrowed" }).click();
+  await expect(page).toHaveURL(/\?tab=borrowed$/);
+  await expect(page.getByTestId("debt-card")).toHaveCount(1);
+  await expect(page.getByRole("article", { name: "You borrowed: Karim" })).toBeVisible();
+
+  await page.getByRole("button", { name: "+ Add record" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add lent, borrowed or loan" });
+  await expect(dialog.getByRole("radio", { name: "I borrowed" })).toHaveAttribute(
+    "data-state",
+    "on",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("tab", { name: "Settled" }).click();
+  await expect(page).toHaveURL(/\?tab=settled$/);
+  await expect(page.getByText("Nothing settled yet.")).toBeVisible();
+});
+
+test("edit and delete a record on /debts; picking an existing person", async ({ page, user }) => {
+  await seedOptions(user.id);
+  await seedDebt(user.id, { person: "Sumon bhai", amount: "300", date: todayInDhaka() });
+  await seedDebt(user.id, { person: "Rakib", amount: "1500", date: todayInDhaka() });
+
+  await page.goto("/debts");
+  let card = page.getByRole("article", { name: "You lent: Rakib" });
+  await card.getByRole("button", { name: "Edit Rakib" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit record" });
+  await expect(dialog.locator("#debt-amount")).toHaveValue("1500");
+  const person = dialog.locator("#debt-person");
+  await person.fill("sum");
+  await page.getByRole("option", { name: "Sumon bhai" }).click();
+  await expect(person).toHaveValue("Sumon bhai");
+  await dialog.locator("#debt-amount").fill("0");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Enter an amount above zero.")).toBeVisible();
+  await dialog.locator("#debt-amount").fill("2000");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Record updated")).toBeVisible();
+  expect(await testDb.person.count({ where: { userId: user.id } })).toBe(2);
+
+  card = page.getByRole("article", { name: "You lent: Sumon bhai" }).filter({ hasText: "৳2,000" });
+  await card.getByRole("button", { name: "Delete Sumon bhai" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Delete record?" });
+  await expect(confirm).toContainText("Delete Sumon bhai (৳2,000) and all its payments?");
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Record deleted")).toBeVisible();
+  await expect(page.getByTestId("debt-card")).toHaveCount(1);
+});
+
+test("FR-2.11 a debt row on /transactions opens the record editor", async ({ page, user }) => {
+  const { methods } = await seedOptions(user.id);
+  await seedDebt(user.id, {
+    kind: "LOAN",
+    person: "BRAC Bank",
+    amount: "200000",
+    date: todayInDhaka(),
+    ratePct: "11",
+    tenureMonths: 24,
+    methodId: methods.bKash,
+  });
+
+  await page.goto("/transactions");
+  const row = page.getByTestId("ledger-row").filter({ hasText: "Loan from BRAC Bank" });
+  await row.getByRole("button", { name: "Actions for Loan from BRAC Bank" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit record" });
+  await expect(dialog.getByRole("radio", { name: "Loan" })).toHaveAttribute("data-state", "on");
+  await expect(dialog.getByLabel("Interest rate (% per year)")).toHaveValue("11");
+  await expect(dialog.getByTestId("emi-hint")).toHaveText(
+    "EMI ৳9,322 / month · total payable ৳2,23,718",
+  );
+  await dialog.getByLabel("Note").fill("Home loan");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Record updated")).toBeVisible();
+  await expect(row).toContainText("Home loan");
+});

@@ -84,7 +84,7 @@ Do not touch other features.
 
 ## Phase 5: Lent, borrowed & loans
 
-- [ ] **T5.1 Debt records and unified dialog**
+- [x] **T5.1 Debt records and unified dialog**
   - Read: `docs/specs/05-debts.md` (FR-5.1–5.3, 5.5, 5.7–5.9)
   - Done when: AT-5.1, AT-5.2, AT-5.4 pass
 - [ ] **T5.2 Payments, EMI, history, loan interest**
