@@ -222,6 +222,23 @@ export async function listRecentLedger(userId: string, limit: number): Promise<L
     LIMIT ${limit}`;
 }
 
+/** Spec 07 FR-7.6: the `limit` biggest expenses dated in [from, to] (inclusive). */
+export async function listTopExpenses(
+  userId: string,
+  from: string,
+  to: string,
+  limit: number,
+): Promise<LedgerRow[]> {
+  return prisma.$queryRaw<LedgerRow[]>`
+    SELECT ${ROW_COLUMNS}
+    ${FROM}
+    LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId"
+    WHERE l."userId" = ${userId} AND l."kind" = 'expense'
+      AND l."date" >= ${from}::date AND l."date" <= ${to}::date
+    ORDER BY l."amount" DESC, l."date" DESC, l."key" DESC
+    LIMIT ${limit}`;
+}
+
 // ---------- CSV export (FR-2.10) ----------
 
 export const EXPORT_BATCH_SIZE = 1000;

@@ -98,7 +98,7 @@ Do not touch other features.
   - Read: `docs/specs/06-dashboard.md`
   - Build: `getDashboard`, tiles, 30-day chart, budgets panel, recent list, welcome banner, `loadExampleData` / `removeExampleData`
   - Done when: AT-6.1 – AT-6.4 pass
-- [ ] **T6.2 Analytics**
+- [x] **T6.2 Analytics**
   - Read: `docs/specs/07-analytics.md`
   - Done when: AT-7.1 – AT-7.4 pass
 

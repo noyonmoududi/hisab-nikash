@@ -19,7 +19,9 @@ export function PageHeader({
         </h1>
         <p className="mt-0.5 text-[15px] text-muted-foreground">{description}</p>
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{actions}</div>
+      ) : null}
     </div>
   );
 }

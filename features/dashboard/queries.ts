@@ -1,15 +1,12 @@
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
-
 import { getBudgetProgress, type BudgetProgressRow } from "@/features/budgets/queries";
-import { interestBetween, listDebts } from "@/features/debts/queries";
+import { interestBetween, interestByDay, listDebts } from "@/features/debts/queries";
 import { debtTiles, withInfo } from "@/features/debts/view";
 import { listRecentLedger, type LedgerRow } from "@/features/expenses/queries";
 import { prisma } from "@/lib/db";
 import { monthBounds } from "@/lib/domain/budget";
 import { addDays, daysInMonth, startOfPreviousMonth } from "@/lib/domain/dates";
-import { loanInterest } from "@/lib/domain/debt";
 import { round2 } from "@/lib/domain/money";
 
 // Spec 06 › UI, data & API: `getDashboard(userId, today)`. Every query is scoped by `userId`
@@ -46,45 +43,6 @@ export type Dashboard = {
   /** FR-6.9: any `isDemo` row. */
   hasDemo: boolean;
 };
-
-type InterestRow = {
-  date: string;
-  amount: Prisma.Decimal;
-  ratePct: Prisma.Decimal | null;
-  tenureMonths: number;
-  paid: Prisma.Decimal;
-};
-
-/** Loan interest per day in [from, to] (inclusive), from each loan's payments summed per day. */
-async function dailyInterest(
-  userId: string,
-  from: string,
-  to: string,
-): Promise<Map<string, number>> {
-  const rows = await prisma.$queryRaw<InterestRow[]>`
-    SELECT to_char(dp."date", 'YYYY-MM-DD') AS "date",
-           d."amount", d."ratePct", d."tenureMonths", SUM(dp."amount") AS "paid"
-    FROM "DebtPayment" dp
-    JOIN "Debt" d ON d."id" = dp."debtId" AND d."userId" = dp."userId"
-    WHERE dp."userId" = ${userId}
-      AND d."kind" = 'LOAN' AND d."tenureMonths" > 0
-      AND dp."date" >= ${from}::date AND dp."date" <= ${to}::date
-    GROUP BY d."id", dp."date"`;
-  const byDay = new Map<string, number>();
-  for (const r of rows) {
-    const interest = loanInterest(
-      {
-        kind: "LOAN",
-        amount: Number(r.amount),
-        ratePct: r.ratePct === null ? null : Number(r.ratePct),
-        tenureMonths: r.tenureMonths,
-      },
-      Number(r.paid),
-    );
-    byDay.set(r.date, round2((byDay.get(r.date) ?? 0) + interest));
-  }
-  return byDay;
-}
 
 type TotalsRow = { month: string; lastMonth: string; today: string };
 
@@ -158,7 +116,7 @@ export async function getDashboard(userId: string, today: string): Promise<Dashb
     monthInterest,
     lastMonthInterest,
     daily,
-    interestByDay,
+    dayInterest,
     count,
     budgets,
     savings,
@@ -170,7 +128,7 @@ export async function getDashboard(userId: string, today: string): Promise<Dashb
     interestBetween(userId, from, addDays(to, -1)),
     interestBetween(userId, lastFrom, addDays(from, -1)),
     dailyExpenses(userId, chartFrom, today),
-    dailyInterest(userId, chartFrom, today),
+    interestByDay(userId, chartFrom, today),
     entryCount(userId, from, to),
     getBudgetProgress(userId, month),
     savingsSums(userId),
@@ -185,11 +143,11 @@ export async function getDashboard(userId: string, today: string): Promise<Dashb
     monthSpent: round2(Number(totals.month) + Number(monthInterest)),
     lastMonthSpent: round2(Number(totals.lastMonth) + Number(lastMonthInterest)),
     lastMonthDays: daysInMonth(lastFrom),
-    todaySpent: round2(Number(totals.today) + (interestByDay.get(today) ?? 0)),
+    todaySpent: round2(Number(totals.today) + (dayInterest.get(today) ?? 0)),
     entryCount: count,
     daily: daily.map((d) => ({
       date: d.date,
-      spent: round2(Number(d.spent) + (interestByDay.get(d.date) ?? 0)),
+      spent: round2(Number(d.spent) + (dayInterest.get(d.date) ?? 0)),
     })),
     budgets,
     allLimit: all ? Number(all.limit) : null,

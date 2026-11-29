@@ -212,6 +212,48 @@ export async function interestBetween(userId: string, from: string, to: string):
   return round2(total).toFixed(2);
 }
 
+type InterestRow = {
+  date: string;
+  amount: Prisma.Decimal;
+  ratePct: Prisma.Decimal | null;
+  tenureMonths: number;
+  paid: Prisma.Decimal;
+};
+
+/**
+ * Loan interest per payment date in [from, to] (inclusive), from each loan's payments summed
+ * per day. Used where interest is spread over days or months (dashboard chart, analytics).
+ */
+export async function interestByDay(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<Map<string, number>> {
+  const rows = await prisma.$queryRaw<InterestRow[]>`
+    SELECT to_char(dp."date", 'YYYY-MM-DD') AS "date",
+           d."amount", d."ratePct", d."tenureMonths", SUM(dp."amount") AS "paid"
+    FROM "DebtPayment" dp
+    JOIN "Debt" d ON d."id" = dp."debtId" AND d."userId" = dp."userId"
+    WHERE dp."userId" = ${userId}
+      AND d."kind" = 'LOAN' AND d."tenureMonths" > 0
+      AND dp."date" >= ${from}::date AND dp."date" <= ${to}::date
+    GROUP BY d."id", dp."date"`;
+  const byDay = new Map<string, number>();
+  for (const r of rows) {
+    const interest = loanInterest(
+      {
+        kind: "LOAN",
+        amount: Number(r.amount),
+        ratePct: r.ratePct === null ? null : Number(r.ratePct),
+        tenureMonths: r.tenureMonths,
+      },
+      Number(r.paid),
+    );
+    byDay.set(r.date, round2((byDay.get(r.date) ?? 0) + interest));
+  }
+  return byDay;
+}
+
 /** FR-5.3: what the debt dialog needs. Same shape as `ExpenseFormOptions` plus people. */
 export type DebtFormOptions = {
   people: { id: string; name: string }[];
