@@ -45,3 +45,44 @@ export function isDeadlinePassed(
 ): boolean {
   return !!deadline && deadline < today && stillToSave(target, saved) > 0;
 }
+
+/** FR-4.4: progress for the bar (capped at 100) and the badge ("Reached" at 100%). */
+export function goalProgress(target: number, saved: number): { pct: number; reached: boolean } {
+  const reached = target > 0 && saved >= target;
+  const pct = target > 0 ? Math.min(100, Math.max(0, (saved / target) * 100)) : 0;
+  return { pct, reached };
+}
+
+export type SavingsTotals = {
+  saved: number;
+  target: number;
+  /** Saved as a whole % of all targets; null without goals. */
+  pctOfTarget: number | null;
+  reached: number;
+  count: number;
+};
+
+/** FR-4.7 "Saved in goals" and "Goals reached". */
+export function savingsTotals(goals: { target: number; saved: number }[]): SavingsTotals {
+  let saved = 0;
+  let target = 0;
+  let reached = 0;
+  for (const g of goals) {
+    saved += g.saved;
+    target += g.target;
+    if (goalProgress(g.target, g.saved).reached) reached += 1;
+  }
+  return {
+    saved: round2(saved),
+    target: round2(target),
+    pctOfTarget: target > 0 ? Math.round((saved / target) * 100) : null,
+    reached,
+    count: goals.length,
+  };
+}
+
+/** FR-4.7 "Monthly average": the mean of the monthly nets (BR-4.3: openings already excluded). */
+export function monthlyAverage(nets: number[]): number {
+  if (nets.length === 0) return 0;
+  return round2(nets.reduce((a, n) => a + n, 0) / nets.length);
+}

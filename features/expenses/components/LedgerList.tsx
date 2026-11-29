@@ -22,6 +22,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DeleteSavingsDialog } from "@/features/savings/components/DeleteSavingsDialog";
+import { GoalEntryDialog } from "@/features/savings/components/GoalEntryDialog";
 import { formatMoney, type MoneySettings } from "@/lib/domain/money";
 import { cn } from "@/lib/utils";
 
@@ -32,19 +34,19 @@ import { ExpenseDialog, type EditableExpense } from "./ExpenseDialog";
 
 // Spec 02 UI › List and Delete; FR-2.3, FR-2.4, FR-2.11. Day groups come from the server;
 // this component adds the row menus, the edit dialog and the optimistic delete.
+// Savings rows open the goal entry editors from spec 04 (FR-4.5).
 
 export type LabelledDay = DayGroup & { label: string };
 
 type Props = { days: LabelledDay[]; options: ExpenseFormOptions };
 
-/** FR-2.11: debts, payments and goal entries are edited on their own pages (specs 04, 05). */
+/** FR-2.11: debts and payments are edited on their own page (spec 05, T5.x). */
 const OWNER_PAGE: Record<
-  Exclude<LedgerRow["source"], "expense">,
+  Exclude<LedgerRow["source"], "expense" | "goal">,
   { href: string; label: string }
 > = {
   debt: { href: "/debts", label: "Open in Lent & loans" },
   payment: { href: "/debts", label: "Open in Lent & loans" },
-  goal: { href: "/savings", label: "Open in Savings" },
 };
 
 function toEditable(row: LedgerRow): EditableExpense {
@@ -75,6 +77,7 @@ export function LedgerList({ days, options }: Props) {
   const [, startTransition] = useTransition();
   const [editing, setEditing] = useState<LedgerRow | null>(null);
   const [deleting, setDeleting] = useState<LedgerRow | null>(null);
+  const [deletingGoalEntry, setDeletingGoalEntry] = useState<LedgerRow | null>(null);
 
   function confirmDelete(row: LedgerRow) {
     setDeleting(null);
@@ -113,7 +116,9 @@ export function LedgerList({ days, options }: Props) {
                   row={row}
                   money={options.money}
                   onEdit={() => setEditing(row)}
-                  onDelete={() => setDeleting(row)}
+                  onDelete={() =>
+                    row.source === "goal" ? setDeletingGoalEntry(row) : setDeleting(row)
+                  }
                 />
               ))}
             </ul>
@@ -121,7 +126,24 @@ export function LedgerList({ days, options }: Props) {
         ))}
       </div>
 
-      {editing ? (
+      {editing?.source === "goal" ? (
+        <GoalEntryDialog
+          key={editing.key}
+          options={options}
+          entry={{
+            id: editing.sourceId,
+            goalId: editing.parentId ?? "",
+            direction: editing.kind === "saved" ? "in" : "out",
+            amount: editing.amount,
+            date: editing.date,
+            methodId: editing.methodId,
+          }}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+        />
+      ) : editing ? (
         <ExpenseDialog
           key={editing.key}
           options={options}
@@ -129,6 +151,21 @@ export function LedgerList({ days, options }: Props) {
           open
           onOpenChange={(open) => {
             if (!open) setEditing(null);
+          }}
+        />
+      ) : null}
+
+      {deletingGoalEntry ? (
+        <DeleteSavingsDialog
+          key={deletingGoalEntry.key}
+          target={{ kind: "entry", id: deletingGoalEntry.sourceId }}
+          description={`${deletingGoalEntry.title} · ${formatMoney(
+            Number(deletingGoalEntry.amount),
+            options.money,
+          )} · ${shortDate(deletingGoalEntry.date)}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setDeletingGoalEntry(null);
           }}
         />
       ) : null}
@@ -172,8 +209,8 @@ function LedgerRowItem({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const owner = row.source === "expense" ? null : OWNER_PAGE[row.source];
-  const isExpense = owner === null;
+  const owner = row.source === "expense" || row.source === "goal" ? null : OWNER_PAGE[row.source];
+  const isExpense = row.source === "expense";
   const style = KIND_STYLE[row.kind];
   const iconColor = isExpense ? (row.categoryColor ?? style.color) : style.color;
   const glyph = isExpense ? (row.categoryName ?? row.title).slice(0, 1) : style.glyph;

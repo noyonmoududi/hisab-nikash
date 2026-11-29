@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
 
-import { isDeadlinePassed, neededPerMonth, stillToSave } from "@/lib/domain/goal";
+import { addDays } from "@/lib/domain/dates";
+import {
+  goalProgress,
+  isDeadlinePassed,
+  monthlyAverage,
+  neededPerMonth,
+  savingsTotals,
+  stillToSave,
+} from "@/lib/domain/goal";
 
 const TODAY = "2026-11-28";
 
@@ -42,5 +50,48 @@ describe("isDeadlinePassed", () => {
     expect(isDeadlinePassed(30000, 30000, "2026-11-27", TODAY)).toBe(false);
     expect(isDeadlinePassed(30000, 10000, TODAY, TODAY)).toBe(false);
     expect(isDeadlinePassed(30000, 10000, null, TODAY)).toBe(false);
+  });
+});
+
+test("AT-4.3 target ৳80,000, saved ৳30,000, deadline in 152 days → ৳10,000 per month", () => {
+  expect(
+    neededPerMonth({ target: 80000, saved: 30000, deadline: addDays(TODAY, 152), today: TODAY }),
+  ).toBe(10000);
+});
+
+describe("goalProgress", () => {
+  test("percentage capped at 100; reached at or above the target", () => {
+    expect(goalProgress(60000, 30000)).toEqual({ pct: 50, reached: false });
+    expect(goalProgress(60000, 60000)).toEqual({ pct: 100, reached: true });
+    expect(goalProgress(60000, 90000)).toEqual({ pct: 100, reached: true });
+    expect(goalProgress(60000, -10)).toEqual({ pct: 0, reached: false });
+  });
+});
+
+describe("savingsTotals", () => {
+  test("FR-4.7 saved, % of all targets and goals reached", () => {
+    expect(
+      savingsTotals([
+        { target: 100000, saved: 25000 },
+        { target: 20000, saved: 20000 },
+      ]),
+    ).toEqual({ saved: 45000, target: 120000, pctOfTarget: 38, reached: 1, count: 2 });
+  });
+
+  test("no goals → no percentage", () => {
+    expect(savingsTotals([])).toEqual({
+      saved: 0,
+      target: 0,
+      pctOfTarget: null,
+      reached: 0,
+      count: 0,
+    });
+  });
+});
+
+describe("monthlyAverage", () => {
+  test("mean of the monthly nets, negatives included", () => {
+    expect(monthlyAverage([0, 0, 3000, -1000, 2000, 2000])).toBe(1000);
+    expect(monthlyAverage([])).toBe(0);
   });
 });

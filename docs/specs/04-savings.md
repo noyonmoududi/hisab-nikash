@@ -49,6 +49,7 @@ The withdrawal check (BR-4.2) runs in an interactive transaction: read the goal'
 | --- | --- |
 | BR-4.1 | Name required; target > 0; each amount > 0 |
 | BR-4.2 | A withdrawal cannot exceed the saved amount ("You only have ৳X in this goal."); when editing, the entry's own amount is added back first |
+| BR-4.7 | Editing or deleting a deposit cannot leave the goal below ৳0 ("That would take the goal below ৳0. Change its withdrawals first.") |
 | BR-4.3 | `isOpening` entries count toward the goal but not toward money out or monthly figures |
 | BR-4.4 | Deposit = money out, withdrawal = money back in; neither is spending |
 | BR-4.5 | Passed deadline with money left → red "Passed <date>" chip instead of needed per month |
@@ -66,6 +67,6 @@ The withdrawal check (BR-4.2) runs in an interactive transaction: read the goal'
 | --- | --- | --- | --- |
 | AT-4.1 | New goal, ৳10,000 already saved, box ticked | Save | Saved ৳10,000; Saved this month ৳0 |
 | AT-4.2 | Goal with ৳5,000 | Withdraw ৳6,000 | Error; nothing saved |
-| AT-4.3 | Target ৳60,000, saved ৳30,000, deadline in 91 days | View | Needed per month ৳10,000 |
+| AT-4.3 | Target ৳80,000, saved ৳30,000, deadline in 152 days (5 × 30.4) | View | Needed per month ৳10,000 |
 | AT-4.4 | History closed | Click "Show history" | List with edit/delete; label "Hide history" |
 | AT-4.5 | Deposit ৳1,000 today | Open `/transactions` | "Saved to <goal>" row, −৳1,000 |

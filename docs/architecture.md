@@ -47,7 +47,7 @@ Next.js on Vercel (server)
 | Framework | Next.js App Router, Server Components, Server Actions, Route Handlers | Next.js 15, React 19 |
 | Language | TypeScript `strict: true` | 5.x |
 | UI | Tailwind CSS + shadcn/ui (Radix), lucide-react, Sonner, next-themes | Tailwind 4 |
-| Charts | shadcn `Chart` components (Recharts) | Recharts 2.x |
+| Charts | shadcn `Chart` components (Recharts) | Recharts 3.x |
 | Forms & validation | react-hook-form + Zod; same schemas on the server | Zod 3.x |
 | Database | PostgreSQL on Neon (branches per environment) | 16 |
 | ORM | Prisma Client + Prisma Migrate | 6.x |
