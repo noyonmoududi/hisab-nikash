@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { todayInDhaka } from "@/lib/domain/dates";
+import { DEFAULT_CURRENCY, type MoneySettings } from "@/lib/domain/money";
 
 import { kindsFor, pageCount, type LedgerFilters, type LedgerKind } from "./filters";
 
@@ -15,6 +16,8 @@ export type ExpenseFormOptions = {
   defaultMethodId: string | null;
   /** FR-2.1: today in Asia/Dhaka, computed on the server. */
   today: string;
+  /** Spec 09: currency symbol and number format for every amount on screen. */
+  money: Required<MoneySettings>;
 };
 
 /** Everything the expense form needs, scoped to `userId`. */
@@ -30,14 +33,22 @@ export async function getExpenseFormOptions(userId: string): Promise<ExpenseForm
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true },
     }),
-    prisma.userSettings.findUnique({ where: { userId }, select: { defaultMethodId: true } }),
+    prisma.userSettings.findUnique({
+      where: { userId },
+      select: { defaultMethodId: true, currency: true, numberFormat: true },
+    }),
   ]);
 
   const defaultMethodId = methods.some((m) => m.id === settings?.defaultMethodId)
     ? settings!.defaultMethodId
     : null;
 
-  return { categories, methods, defaultMethodId, today: todayInDhaka() };
+  const money = {
+    currency: settings?.currency ?? DEFAULT_CURRENCY,
+    numberFormat: settings?.numberFormat ?? "LAKH",
+  };
+
+  return { categories, methods, defaultMethodId, today: todayInDhaka(), money };
 }
 
 // ---------- History (FR-2.4–2.9) ----------

@@ -1,5 +1,5 @@
 import { Card } from "@/components/ui/card";
-import { formatMoney } from "@/lib/domain/money";
+import { formatMoney, type MoneySettings } from "@/lib/domain/money";
 import { cn } from "@/lib/utils";
 
 import type { LedgerTotals as Totals } from "../queries";
@@ -33,7 +33,7 @@ function Tile({
   );
 }
 
-export function LedgerTotals({ totals }: { totals: Totals }) {
+export function LedgerTotals({ totals, money }: { totals: Totals; money: MoneySettings }) {
   return (
     <section
       aria-label="Totals"
@@ -41,18 +41,18 @@ export function LedgerTotals({ totals }: { totals: Totals }) {
     >
       <Tile
         label="Spending"
-        value={formatMoney(Number(totals.spending))}
+        value={formatMoney(Number(totals.spending), money)}
         meta="expenses only"
         valueClassName="text-money-out"
       />
       <Tile
         label="Money out"
-        value={formatMoney(Number(totals.moneyOut))}
+        value={formatMoney(Number(totals.moneyOut), money)}
         meta="spending, lending, repayments, savings"
       />
       <Tile
         label="Money back in"
-        value={formatMoney(Number(totals.moneyIn))}
+        value={formatMoney(Number(totals.moneyIn), money)}
         meta="repaid to you, borrowed, loans, withdrawals"
         valueClassName="text-positive"
       />

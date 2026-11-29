@@ -22,7 +22,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatMoney } from "@/lib/domain/money";
+import { formatMoney, type MoneySettings } from "@/lib/domain/money";
 import { cn } from "@/lib/utils";
 
 import { deleteExpense } from "../actions";
@@ -101,7 +101,9 @@ export function LedgerList({ days, options }: Props) {
             <h2 className="flex justify-between gap-2 border-b pb-1 font-sans text-[12.5px] font-semibold tracking-normal text-muted-foreground">
               <span>{day.label}</span>
               {Number(day.spent) > 0 ? (
-                <span className="tabular-nums">Spent {formatMoney(Number(day.spent))}</span>
+                <span className="tabular-nums">
+                  Spent {formatMoney(Number(day.spent), options.money)}
+                </span>
               ) : null}
             </h2>
             <ul>
@@ -109,6 +111,7 @@ export function LedgerList({ days, options }: Props) {
                 <LedgerRowItem
                   key={row.key}
                   row={row}
+                  money={options.money}
                   onEdit={() => setEditing(row)}
                   onDelete={() => setDeleting(row)}
                 />
@@ -138,6 +141,7 @@ export function LedgerList({ days, options }: Props) {
               {deleting
                 ? `${deleting.note || deleting.categoryName || deleting.title} · ${formatMoney(
                     Number(deleting.amount),
+                    options.money,
                   )} · ${shortDate(deleting.date)}. This can't be undone.`
                 : null}
             </AlertDialogDescription>
@@ -159,10 +163,12 @@ export function LedgerList({ days, options }: Props) {
 
 function LedgerRowItem({
   row,
+  money,
   onEdit,
   onDelete,
 }: {
   row: LedgerRow;
+  money: MoneySettings;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -174,7 +180,7 @@ function LedgerRowItem({
   const sub = isExpense
     ? [row.categoryName, row.methodName]
     : [row.methodName, row.countsInTotals ? null : "not counted", row.note];
-  const amount = `${row.flow > 0 ? "+" : "−"}${formatMoney(Number(row.amount))}`;
+  const amount = `${row.flow > 0 ? "+" : "−"}${formatMoney(Number(row.amount), money)}`;
 
   return (
     <li

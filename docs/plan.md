@@ -60,7 +60,7 @@ Do not touch other features.
 
 ## Phase 3: Settings
 
-- [ ] **T3.1 General preferences**
+- [x] **T3.1 General preferences**
   - Read: `docs/specs/09-settings.md` (General preferences)
   - Build: `features/settings` general form; `formatMoney` reads settings
   - Done when: AT-9.4, AT-9.5 pass

@@ -18,7 +18,8 @@ export function round2(n: number): number {
   return (sign * Math.round(Math.abs(n) * 100 + 1e-9)) / 100;
 }
 
-function symbolOf(settings?: MoneySettings): string {
+/** The symbol `formatMoney` prints, e.g. for "Amount (৳)" labels. */
+export function currencySymbol(settings?: MoneySettings): string {
   const s = settings?.currency?.trim();
   return s ? s : DEFAULT_CURRENCY;
 }
@@ -41,7 +42,7 @@ export function formatMoney(n: number, settings?: MoneySettings): string {
   }).format(abs);
   // A value that rounds to 0 is never shown as negative.
   const negative = n < 0 && body !== "0";
-  return `${negative ? MINUS : ""}${symbolOf(settings)}${body}`;
+  return `${negative ? MINUS : ""}${currencySymbol(settings)}${body}`;
 }
 
 const LAKH_UNITS = [
@@ -72,6 +73,6 @@ export function compactMoney(
     new Intl.NumberFormat("en-US", { maximumFractionDigits: unit ? 1 : 0 }).format(scaled) +
     (unit?.suffix ?? "");
   const negative = n < 0 && body !== "0";
-  const symbol = opts.symbol === false ? "" : symbolOf(settings);
+  const symbol = opts.symbol === false ? "" : currencySymbol(settings);
   return `${negative ? MINUS : ""}${symbol}${body}`;
 }

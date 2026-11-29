@@ -31,7 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { DEFAULT_CURRENCY, formatMoney } from "@/lib/domain/money";
+import { currencySymbol, formatMoney } from "@/lib/domain/money";
 
 import { createExpense, updateExpense } from "../actions";
 import type { ExpenseFormOptions } from "../queries";
@@ -126,7 +126,11 @@ export function ExpenseDialog({ options, expense, trigger, open, onOpenChange }:
       }
 
       // FR-2.2 toasts.
-      toast.success(editing ? "Expense updated" : `Expense of ${formatMoney(values.amount)} added`);
+      toast.success(
+        editing
+          ? "Expense updated"
+          : `Expense of ${formatMoney(values.amount, options.money)} added`,
+      );
       setOpen(false);
     });
   });
@@ -155,7 +159,7 @@ export function ExpenseDialog({ options, expense, trigger, open, onOpenChange }:
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid} className="gap-1">
                     <FieldLabel htmlFor="expense-amount" className="text-muted-foreground">
-                      Amount ({DEFAULT_CURRENCY})
+                      Amount ({currencySymbol(options.money)})
                     </FieldLabel>
                     <Input
                       id="expense-amount"

@@ -51,7 +51,7 @@ export default async function TransactionsPage({
         today={options.today}
       />
 
-      <LedgerTotals totals={ledger.totals} />
+      <LedgerTotals totals={ledger.totals} money={options.money} />
 
       <KindsHelp />
 
