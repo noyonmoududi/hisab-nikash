@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
 
-import { debtInfo, debtTotal, emi, interestPart, interestShare } from "@/lib/domain/debt";
+import {
+  debtInfo,
+  debtTotal,
+  emi,
+  emiPreset,
+  interestPart,
+  interestShare,
+  loanInterest,
+} from "@/lib/domain/debt";
 import { formatMoney } from "@/lib/domain/money";
 
 const TODAY = "2026-11-28";
@@ -105,5 +113,36 @@ describe("debtInfo", () => {
 
     const flat = debtInfo({ kind: "LOAN", amount: 50000, ratePct: 11, tenureMonths: 0 }, 0, TODAY);
     expect(flat).toMatchObject({ emi: null, total: 50000, interestShare: 0 });
+  });
+});
+
+describe("loanInterest (Loan interest spending)", () => {
+  const loan = { kind: "LOAN" as const, amount: 10000, ratePct: 10, tenureMonths: 12 };
+
+  test("interest share of the paid sum: one EMI of ৳879.16 on P 10,000, 10%, 12 → ৳45.83", () => {
+    // share = (10,549.91 − 10,000) ÷ 10,549.91 = 0.052124…
+    expect(loanInterest(loan, 879.16)).toBe(45.83);
+  });
+
+  test("all 12 EMIs → total interest ≈ total − principal", () => {
+    expect(loanInterest(loan, 10549.91)).toBe(549.91);
+  });
+
+  test("0 for lent, borrowed, a loan with tenure 0 and a 0% loan", () => {
+    expect(loanInterest({ kind: "LENT", amount: 5000 }, 1000)).toBe(0);
+    expect(loanInterest({ kind: "BORROWED", amount: 5000 }, 1000)).toBe(0);
+    expect(loanInterest({ ...loan, tenureMonths: 0 }, 1000)).toBe(0);
+    expect(loanInterest({ ...loan, ratePct: 0 }, 1000)).toBe(0);
+  });
+});
+
+describe("emiPreset (FR-5.4 Pay 1 EMI)", () => {
+  test("min(EMI, remaining)", () => {
+    expect(emiPreset({ emi: 879.16, remaining: 5000 })).toBe(879.16);
+    expect(emiPreset({ emi: 879.16, remaining: 300.5 })).toBe(300.5);
+  });
+
+  test("null without an EMI", () => {
+    expect(emiPreset({ emi: null, remaining: 5000 })).toBeNull();
   });
 });

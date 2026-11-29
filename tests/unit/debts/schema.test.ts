@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { debtInput, loanTerms } from "@/features/debts/schema";
+import { debtInput, loanTerms, paymentFields, paymentInput } from "@/features/debts/schema";
 
 // Spec 05 debtInput, BR-5.1, BR-5.2 and the form's blank-field handling.
 
@@ -94,5 +94,30 @@ describe("loanTerms", () => {
       tenureMonths: 12,
     });
     expect(loanTerms({ kind: "LOAN" })).toEqual({ ratePct: null, tenureMonths: null });
+  });
+});
+
+describe("paymentInput (FR-5.4)", () => {
+  const pay = { debtId: CUID, amount: "5000", date: "2026-11-20", methodId: CUID, note: "" };
+
+  test("blank note = not given; blank method = none", () => {
+    expect(paymentInput.parse({ ...pay, methodId: "" })).toEqual({
+      debtId: CUID,
+      amount: 5000,
+      date: "2026-11-20",
+      methodId: null,
+    });
+  });
+
+  test("BR-5.1 payment amount > 0, at most 2 decimals; a real date", () => {
+    for (const amount of ["0", "-5", "abc", "1.234"]) {
+      expect(paymentFields.safeParse({ ...pay, amount }).success).toBe(false);
+    }
+    expect(paymentFields.safeParse({ ...pay, date: "2026-02-30" }).success).toBe(false);
+    expect(paymentFields.parse({ ...pay, amount: "879.16" }).amount).toBe(879.16);
+  });
+
+  test("needs a well-formed debt id", () => {
+    expect(paymentInput.safeParse({ ...pay, debtId: "x" }).success).toBe(false);
   });
 });

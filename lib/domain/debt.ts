@@ -90,3 +90,19 @@ export function debtInfo(d: DebtTerms, paidSum: number, today: string): DebtInfo
     interestShare: amortised ? interestShare(total, d.amount) : 0,
   };
 }
+
+/**
+ * Interest part of `paidSum` paid on one record: (total − principal) ÷ total × paid,
+ * 2 decimals. 0 for anything but a loan with tenure (spec 05 edge case: tenure 0 = no interest).
+ * Callers sum each loan's payments in SQL for the period and pass that sum here.
+ */
+export function loanInterest(d: DebtTerms, paidSum: number): number {
+  if (!isAmortisedLoan(d)) return 0;
+  return interestPart(paidSum, interestShare(debtTotal(d), d.amount));
+}
+
+/** FR-5.4 "Pay 1 EMI": min(EMI, remaining). Null when the record has no EMI. */
+export function emiPreset(info: Pick<DebtInfo, "emi" | "remaining">): number | null {
+  if (info.emi === null) return null;
+  return round2(Math.min(info.emi, info.remaining));
+}

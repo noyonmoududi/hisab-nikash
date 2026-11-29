@@ -1,7 +1,11 @@
 import "server-only";
 
+import { Prisma } from "@prisma/client";
+
+import { interestBetween } from "@/features/debts/queries";
 import { prisma } from "@/lib/db";
 import { isMonthKey, monthBounds, upcomingMonths } from "@/lib/domain/budget";
+import { addDays } from "@/lib/domain/dates";
 
 import { ALL_SPENDING } from "./options";
 
@@ -31,8 +35,8 @@ export type BudgetProgressRow = {
  * budget gets the sum of all groups. The month's override, if any, replaces the limit.
  * ALL first, then categories in list order.
  *
- * T5.2: "Spent (All spending)" also adds the month's loan interest (spec 05, `interestBetween`).
- * Until debts exist it is expenses only.
+ * Spec 03 Formulas: "Spent (All spending)" also adds the month's loan interest (spec 05,
+ * `interestBetween`). Category budgets count expenses only.
  */
 export async function getBudgetProgress(
   userId: string,
@@ -41,7 +45,8 @@ export async function getBudgetProgress(
   if (!isMonthKey(month)) throw new Error(`Invalid month: ${month}`);
   const { from, to } = monthBounds(month);
 
-  return prisma.$queryRaw<BudgetProgressRow[]>`
+  const [rows, interest] = await Promise.all([
+    prisma.$queryRaw<BudgetProgressRow[]>`
     WITH spent AS (
       SELECT e."categoryId", SUM(e."amount") AS "total"
       FROM "Expense" e
@@ -69,7 +74,12 @@ export async function getBudgetProgress(
     LEFT JOIN "BudgetOverride" o
       ON o."budgetId" = b."id" AND o."userId" = b."userId" AND o."month" = ${month}
     WHERE b."userId" = ${userId}
-    ORDER BY (b."scope" = 'ALL') DESC, c."sortOrder" ASC, c."name" ASC`;
+    ORDER BY (b."scope" = 'ALL') DESC, c."sortOrder" ASC, c."name" ASC`,
+    interestBetween(userId, from, addDays(to, -1)),
+  ]);
+  return rows.map((r) =>
+    r.scope === "ALL" ? { ...r, spent: new Prisma.Decimal(r.spent).plus(interest).toFixed(2) } : r,
+  );
 }
 
 /** FR-3.3: every month with expenses, the current one and the next 3 (upcoming), newest first. */

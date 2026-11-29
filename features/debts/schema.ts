@@ -92,3 +92,31 @@ export function loanTerms(input: Pick<DebtInput, "kind" | "ratePct" | "tenureMon
 
 /** Ids passed separately to the actions. Malformed ids → Not found. */
 export const debtId = z.string().cuid();
+
+// ---------- Payments (FR-5.4, BR-5.1, BR-5.4) ----------
+
+/** FR-5.4: what a payment holds. BR-5.1 amount > 0; BR-5.4 overpaying is allowed. */
+export const paymentFields = z.object({
+  amount: z.coerce
+    .number({ invalid_type_error: AMOUNT_MESSAGE })
+    .positive(AMOUNT_MESSAGE)
+    .max(1e10, "That amount is too large.")
+    .refine(hasAtMostTwoDecimals, "Use at most 2 decimals."),
+  date: isoDay,
+  methodId: z.preprocess(
+    (v) => (v === "" ? null : v),
+    z.string().cuid("Choose a payment method.").nullable(),
+  ),
+  note: z.preprocess(
+    blankToUndefined,
+    z.string().trim().max(120, "Keep the note under 120 characters.").optional(),
+  ),
+});
+
+/** A new payment on the record `debtId`. */
+export const paymentInput = paymentFields.extend({ debtId: z.string().cuid() });
+
+export type PaymentFields = z.output<typeof paymentFields>;
+export type PaymentInput = z.output<typeof paymentInput>;
+
+export const paymentId = z.string().cuid();

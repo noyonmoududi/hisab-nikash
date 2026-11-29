@@ -3,12 +3,12 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import type { DebtKind } from "@/lib/domain/debt";
+import { loanInterest, type DebtKind } from "@/lib/domain/debt";
 import { todayInDhaka } from "@/lib/domain/dates";
-import { DEFAULT_CURRENCY, type MoneySettings } from "@/lib/domain/money";
+import { DEFAULT_CURRENCY, round2, type MoneySettings } from "@/lib/domain/money";
 
-// Spec 05 UI, data & API: `listDebts(userId)` with the payment sums computed in SQL, and the
-// options the debt dialog needs. Status, tabs and tiles come from lib/domain/debt.ts and
+// Spec 05 UI, data & API: `listDebts(userId)` with its payments and the payment sums computed in
+// SQL, `interestBetween` (Loan interest spending), and the options the debt dialog needs. Status, tabs and tiles come from lib/domain/debt.ts and
 // features/debts/view.ts. Every query is scoped by `userId`.
 
 export type DebtView = {
@@ -28,6 +28,18 @@ export type DebtView = {
   /** Sum of the payments, computed in SQL. */
   paid: string;
   paymentCount: number;
+  /** FR-5.6: payments newest first. */
+  payments: DebtPaymentView[];
+};
+
+export type DebtPaymentView = {
+  id: string;
+  debtId: string;
+  amount: string; // Decimal as string
+  date: string; // YYYY-MM-DD
+  methodId: string | null;
+  methodName: string | null;
+  note: string | null;
 };
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -50,7 +62,41 @@ const debtSelect = {
 
 type DebtRow = Prisma.DebtGetPayload<{ select: typeof debtSelect }>;
 
-function toView(d: DebtRow, sum?: { paid: Prisma.Decimal; count: bigint }): DebtView {
+const paymentSelect = {
+  id: true,
+  debtId: true,
+  amount: true,
+  date: true,
+  methodId: true,
+  note: true,
+  method: { select: { name: true } },
+} satisfies Prisma.DebtPaymentSelect;
+
+type PaymentRow = Prisma.DebtPaymentGetPayload<{ select: typeof paymentSelect }>;
+
+/** FR-5.6: newest first; same-day payments newest-created first. */
+const paymentOrder = [
+  { date: "desc" },
+  { id: "desc" },
+] satisfies Prisma.DebtPaymentOrderByWithRelationInput[];
+
+function toPaymentView(p: PaymentRow): DebtPaymentView {
+  return {
+    id: p.id,
+    debtId: p.debtId,
+    amount: p.amount.toString(),
+    date: isoDay(p.date),
+    methodId: p.methodId,
+    methodName: p.method?.name ?? null,
+    note: p.note,
+  };
+}
+
+function toView(
+  d: DebtRow,
+  sum: { paid: Prisma.Decimal; count: bigint } | undefined,
+  payments: DebtPaymentView[],
+): DebtView {
   return {
     id: d.id,
     kind: d.kind,
@@ -67,12 +113,13 @@ function toView(d: DebtRow, sum?: { paid: Prisma.Decimal; count: bigint }): Debt
     tenureMonths: d.tenureMonths,
     paid: sum?.paid.toString() ?? "0",
     paymentCount: Number(sum?.count ?? 0),
+    payments,
   };
 }
 
-/** All of the user's records, oldest first; the page filters and sorts them (FR-5.7). */
+/** All of the user's records with their payments, oldest first; the page filters and sorts them (FR-5.7). */
 export async function listDebts(userId: string): Promise<DebtView[]> {
-  const [debts, sums] = await Promise.all([
+  const [debts, sums, payments] = await Promise.all([
     prisma.debt.findMany({
       where: { userId },
       orderBy: [{ date: "asc" }, { id: "asc" }],
@@ -83,21 +130,86 @@ export async function listDebts(userId: string): Promise<DebtView[]> {
       FROM "DebtPayment"
       WHERE "userId" = ${userId}
       GROUP BY "debtId"`,
+    prisma.debtPayment.findMany({
+      where: { userId },
+      orderBy: paymentOrder,
+      select: paymentSelect,
+    }),
   ]);
   const byDebt = new Map(sums.map((s) => [s.debtId, s]));
-  return debts.map((d) => toView(d, byDebt.get(d.id)));
+  const paymentsByDebt = new Map<string, DebtPaymentView[]>();
+  for (const p of payments) {
+    const list = paymentsByDebt.get(p.debtId) ?? [];
+    list.push(toPaymentView(p));
+    paymentsByDebt.set(p.debtId, list);
+  }
+  return debts.map((d) => toView(d, byDebt.get(d.id), paymentsByDebt.get(d.id) ?? []));
 }
 
 /** One record, or null when it isn't the user's. */
 export async function getDebt(userId: string, id: string): Promise<DebtView | null> {
-  const [debt, sums] = await Promise.all([
+  const [debt, sums, payments] = await Promise.all([
     prisma.debt.findFirst({ where: { id, userId }, select: debtSelect }),
     prisma.$queryRaw<{ paid: Prisma.Decimal; count: bigint }[]>`
       SELECT COALESCE(SUM(amount), 0) AS paid, COUNT(*) AS count
       FROM "DebtPayment"
       WHERE "userId" = ${userId} AND "debtId" = ${id}`,
+    prisma.debtPayment.findMany({
+      where: { userId, debtId: id },
+      orderBy: paymentOrder,
+      select: paymentSelect,
+    }),
   ]);
-  return debt ? toView(debt, sums[0]) : null;
+  return debt ? toView(debt, sums[0], payments.map(toPaymentView)) : null;
+}
+
+/** One payment, or null when it isn't the user's. */
+export async function getPayment(userId: string, id: string): Promise<DebtPaymentView | null> {
+  const payment = await prisma.debtPayment.findFirst({
+    where: { id, userId },
+    select: paymentSelect,
+  });
+  return payment ? toPaymentView(payment) : null;
+}
+
+/**
+ * "Loan interest" spending of payments dated in [from, to] (inclusive `YYYY-MM-DD`), as a
+ * 2-decimal string. Each loan's payments in the period are summed in SQL; the loan's interest
+ * share (spec 05 Formulas) is applied to that sum in lib/domain/debt.ts. Interest counts as
+ * spending even when the loan is "not counted" (BR-5.2 only concerns money in/out totals),
+ * as in the design prototype. Used by budgets (spec 03), the dashboard (06) and analytics (07).
+ */
+export async function interestBetween(userId: string, from: string, to: string): Promise<string> {
+  const rows = await prisma.$queryRaw<
+    {
+      amount: Prisma.Decimal;
+      ratePct: Prisma.Decimal | null;
+      tenureMonths: number;
+      paid: Prisma.Decimal;
+    }[]
+  >`
+    SELECT d."amount", d."ratePct", d."tenureMonths", SUM(dp."amount") AS "paid"
+    FROM "DebtPayment" dp
+    JOIN "Debt" d ON d."id" = dp."debtId" AND d."userId" = dp."userId"
+    WHERE dp."userId" = ${userId}
+      AND d."kind" = 'LOAN' AND d."tenureMonths" > 0
+      AND dp."date" >= ${from}::date AND dp."date" <= ${to}::date
+    GROUP BY d."id"`;
+  const total = rows.reduce(
+    (sum, r) =>
+      sum +
+      loanInterest(
+        {
+          kind: "LOAN",
+          amount: Number(r.amount),
+          ratePct: r.ratePct === null ? null : Number(r.ratePct),
+          tenureMonths: r.tenureMonths,
+        },
+        Number(r.paid),
+      ),
+    0,
+  );
+  return round2(total).toFixed(2);
 }
 
 /** FR-5.3: what the debt dialog needs. Same shape as `ExpenseFormOptions` plus people. */

@@ -83,3 +83,40 @@ export function emiHint(
   const total = Math.round(debtTotal({ kind: "LOAN", amount: p, ratePct: rate, tenureMonths: n }));
   return `EMI ${formatMoney(monthly, money)} / month · total payable ${formatMoney(total, money)}`;
 }
+
+// ---------- Payments (FR-5.4, FR-5.6; prototype payForm() / debtHistory()) ----------
+
+/** The card's payment button (spec 05 Entry kinds). */
+export function paymentButtonLabel(kind: DebtKind): string {
+  return kind === "LENT" ? "Record money received" : "Record payment";
+}
+
+export function paymentTitle(kind: DebtKind, personName: string): string {
+  return kind === "LENT" ? `Money received from ${personName}` : `Payment to ${personName}`;
+}
+
+export function paymentMethodLabel(kind: DebtKind): string {
+  return kind === "LENT" ? "Received in" : "Paid from";
+}
+
+/** The line under the dialog title after "Remaining: ৳X.". */
+export function paymentHelp(kind: DebtKind, interestShare: number): string {
+  const flow =
+    kind === "LENT" ? "This is counted as money back in." : "This is counted as money out.";
+  if (interestShare <= 0) return flow;
+  const pct = Math.round(interestShare * 100);
+  return `${flow} About ${pct}% of each installment is interest, which is counted as spending under “Loan interest”.`;
+}
+
+/** History row titles: payments, then the opening row. */
+export const PAYMENT_WORD: Record<DebtKind, string> = {
+  LENT: "Received",
+  BORROWED: "Repaid",
+  LOAN: "Installment paid",
+};
+
+export const OPENING_WORD: Record<DebtKind, string> = {
+  LENT: "Lent",
+  BORROWED: "Borrowed",
+  LOAN: "Loan received",
+};

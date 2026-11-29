@@ -1,7 +1,6 @@
 "use client";
 
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -23,7 +22,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DeleteDebtDialog } from "@/features/debts/components/DeleteDebtDialog";
+import { DeletePaymentDialog } from "@/features/debts/components/DeletePaymentDialog";
 import { LedgerDebtEditor } from "@/features/debts/components/LedgerDebtEditor";
+import { LedgerPaymentEditor } from "@/features/debts/components/LedgerPaymentEditor";
 import { DeleteSavingsDialog } from "@/features/savings/components/DeleteSavingsDialog";
 import { GoalEntryDialog } from "@/features/savings/components/GoalEntryDialog";
 import { formatMoney, type MoneySettings } from "@/lib/domain/money";
@@ -37,19 +38,11 @@ import { ExpenseDialog, type EditableExpense } from "./ExpenseDialog";
 // Spec 02 UI › List and Delete; FR-2.3, FR-2.4, FR-2.11. Day groups come from the server;
 // this component adds the row menus, the edit dialog and the optimistic delete.
 // Savings rows open the goal entry editors from spec 04 (FR-4.5); debt opening rows open the
-// record editor from spec 05 (FR-5.2).
+// record editor from spec 05 (FR-5.2); payment rows open the payment editor (FR-5.6).
 
 export type LabelledDay = DayGroup & { label: string };
 
 type Props = { days: LabelledDay[]; options: ExpenseFormOptions };
-
-/** FR-2.11: payments are edited on the debts page until their editor exists (spec 05, T5.2). */
-const OWNER_PAGE: Record<
-  Exclude<LedgerRow["source"], "expense" | "goal" | "debt">,
-  { href: string; label: string }
-> = {
-  payment: { href: "/debts", label: "Open in Lent & loans" },
-};
 
 function toEditable(row: LedgerRow): EditableExpense {
   return {
@@ -81,6 +74,7 @@ export function LedgerList({ days, options }: Props) {
   const [deleting, setDeleting] = useState<LedgerRow | null>(null);
   const [deletingGoalEntry, setDeletingGoalEntry] = useState<LedgerRow | null>(null);
   const [deletingDebt, setDeletingDebt] = useState<LedgerRow | null>(null);
+  const [deletingPayment, setDeletingPayment] = useState<LedgerRow | null>(null);
   const closeEditor = useCallback(() => setEditing(null), []);
 
   function confirmDelete(row: LedgerRow) {
@@ -125,7 +119,9 @@ export function LedgerList({ days, options }: Props) {
                       ? setDeletingGoalEntry(row)
                       : row.source === "debt"
                         ? setDeletingDebt(row)
-                        : setDeleting(row)
+                        : row.source === "payment"
+                          ? setDeletingPayment(row)
+                          : setDeleting(row)
                   }
                 />
               ))}
@@ -136,6 +132,8 @@ export function LedgerList({ days, options }: Props) {
 
       {editing?.source === "debt" ? (
         <LedgerDebtEditor key={editing.key} debtId={editing.sourceId} onClose={closeEditor} />
+      ) : editing?.source === "payment" ? (
+        <LedgerPaymentEditor key={editing.key} paymentId={editing.sourceId} onClose={closeEditor} />
       ) : editing?.source === "goal" ? (
         <GoalEntryDialog
           key={editing.key}
@@ -195,6 +193,21 @@ export function LedgerList({ days, options }: Props) {
         />
       ) : null}
 
+      {deletingPayment ? (
+        <DeletePaymentDialog
+          key={deletingPayment.key}
+          id={deletingPayment.sourceId}
+          description={`${deletingPayment.title} · ${formatMoney(
+            Number(deletingPayment.amount),
+            options.money,
+          )} · ${shortDate(deletingPayment.date)}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setDeletingPayment(null);
+          }}
+        />
+      ) : null}
+
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -234,7 +247,6 @@ function LedgerRowItem({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const owner = row.source === "payment" ? OWNER_PAGE[row.source] : null;
   const isExpense = row.source === "expense";
   const style = KIND_STYLE[row.kind];
   const iconColor = isExpense ? (row.categoryColor ?? style.color) : style.color;
@@ -292,22 +304,14 @@ function LedgerRowItem({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {owner === null ? (
-            <>
-              <DropdownMenuItem onSelect={onEdit}>
-                <Pencil aria-hidden />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onDelete}>
-                <Trash2 aria-hidden />
-                Delete
-              </DropdownMenuItem>
-            </>
-          ) : (
-            <DropdownMenuItem asChild>
-              <Link href={owner.href}>{owner.label}</Link>
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem onSelect={onEdit}>
+            <Pencil aria-hidden />
+            Edit
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onDelete}>
+            <Trash2 aria-hidden />
+            Delete
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </li>

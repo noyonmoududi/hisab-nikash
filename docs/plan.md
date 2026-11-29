@@ -87,7 +87,7 @@ Do not touch other features.
 - [x] **T5.1 Debt records and unified dialog**
   - Read: `docs/specs/05-debts.md` (FR-5.1–5.3, 5.5, 5.7–5.9)
   - Done when: AT-5.1, AT-5.2, AT-5.4 pass
-- [ ] **T5.2 Payments, EMI, history, loan interest**
+- [x] **T5.2 Payments, EMI, history, loan interest**
   - Read: spec 05 (FR-5.4, 5.6, Formulas, BR)
   - Build: payments CRUD, Pay 1 EMI, collapsible history, `interestBetween` used by budgets and dashboard
   - Done when: AT-5.3, AT-5.5 pass

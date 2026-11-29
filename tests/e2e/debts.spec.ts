@@ -4,7 +4,8 @@ import { seedDebt, seedOptions } from "../helpers/seed";
 import { expect, test } from "./fixtures";
 
 // Spec 05, task T5.1: AT-5.1, AT-5.2, AT-5.4 through the UI, plus edit/delete of a record and
-// editing a debt row from /transactions (FR-2.11). Ownership and person linking (FR-5.9) are
+// editing a debt row from /transactions (FR-2.11). Task T5.2: AT-5.3, AT-5.5, Pay 1 EMI, the
+// history (FR-5.6) and payment rows on /transactions. Ownership and person linking (FR-5.9) are
 // covered in tests/integration/debts; tabs, sort and tiles in tests/unit/debts.
 
 test("AT-5.1 loan ৳10,000, 10%, 12 months → EMI hint ৳879 / month · total ৳10,550", async ({
@@ -205,4 +206,156 @@ test("FR-2.11 a debt row on /transactions opens the record editor", async ({ pag
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Record updated")).toBeVisible();
   await expect(row).toContainText("Home loan");
+});
+
+test("AT-5.3 lent ৳5,000, record ৳5,000 received → moves to Settled; toast '<name>: fully settled'", async ({
+  page,
+  user,
+}) => {
+  const { methods } = await seedOptions(user.id);
+  await seedDebt(user.id, {
+    person: "Rakib",
+    amount: "5000",
+    date: addDays(todayInDhaka(), -10),
+    methodId: methods.bKash,
+  });
+
+  await page.goto("/debts");
+  const card = page.getByRole("article", { name: "You lent: Rakib" });
+  await card.getByRole("button", { name: "Record money received" }).click();
+  const dialog = page.getByRole("dialog", { name: "Money received from Rakib" });
+  await expect(dialog).toContainText("Remaining: ৳5,000. This is counted as money back in.");
+  await expect(dialog.getByLabel("Received in")).toHaveText("bKash");
+  await dialog.getByLabel("Amount (৳)").fill("5000");
+  await dialog.getByRole("button", { name: "Record" }).click();
+
+  await expect(page.getByText("Rakib: fully settled")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.getByRole("tab", { name: "Settled" }).click();
+  await expect(page).toHaveURL(/tab=settled/);
+  const settled = page.getByRole("article", { name: "You lent: Rakib" });
+  await expect(settled).toContainText("Settled");
+  await expect(settled.getByRole("button", { name: "Record money received" })).toHaveCount(0);
+});
+
+test("AT-5.5 old loan, box unticked → /transactions row 'not counted', excluded from Money back in", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+  const today = todayInDhaka();
+  await seedDebt(user.id, {
+    kind: "LOAN",
+    person: "BRAC Bank",
+    amount: "200000",
+    date: today,
+    ratePct: "11",
+    tenureMonths: 24,
+    countsInTotals: false,
+  });
+  await seedDebt(user.id, { kind: "BORROWED", person: "Tania", amount: "3000", date: today });
+
+  await page.goto("/transactions");
+  const row = page.getByTestId("ledger-row").filter({ hasText: "Loan from BRAC Bank" });
+  await expect(row).toContainText("not counted");
+  const totals = page.getByRole("region", { name: "Totals" });
+  await expect(totals).toContainText("Money back in৳3,000");
+});
+
+test("FR-5.4 Pay 1 EMI pre-fills the EMI and shows the interest share; FR-5.6 history edit and delete", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+  const today = todayInDhaka();
+  await seedDebt(user.id, {
+    kind: "LOAN",
+    person: "IDLC",
+    amount: "10000",
+    date: addDays(today, -40),
+    ratePct: "10",
+    tenureMonths: 12,
+  });
+
+  await page.goto("/debts");
+  const card = page.getByRole("article", { name: "Loan: IDLC" });
+  await card.getByRole("button", { name: "Pay 1 EMI" }).click();
+  const dialog = page.getByRole("dialog", { name: "Payment to IDLC" });
+  await expect(dialog.getByLabel("Amount (৳)")).toHaveValue("879.16");
+  await expect(dialog).toContainText(
+    "Remaining: ৳10,550. This is counted as money out. About 5% of each installment is interest",
+  );
+  await dialog.getByLabel("Note (optional)").fill("November EMI");
+  await dialog.getByRole("button", { name: "Record" }).click();
+  await expect(page.getByText("৳879 recorded")).toBeVisible();
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳9,671");
+
+  await card.getByRole("button", { name: "Show history (2)" }).click();
+  const payments = card.getByTestId("debt-payment");
+  await expect(payments).toHaveCount(1);
+  await expect(payments.first()).toContainText("Installment paid · Today");
+  await expect(payments.first()).toContainText("November EMI");
+  await expect(card.getByTestId("debt-opening")).toContainText("Loan received");
+  await expect(card).toContainText("Installment paid ৳879 of ৳10,550");
+  await expect(card).toContainText("৳9,671 left");
+
+  await payments
+    .first()
+    .getByRole("button", { name: /Actions for Installment paid/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit payment" });
+  await edit.getByLabel("Amount (৳)").fill("1000");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Payment updated")).toBeVisible();
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳9,550");
+
+  await payments
+    .first()
+    .getByRole("button", { name: /Actions for Installment paid/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Delete payment?" });
+  await expect(confirm).toContainText("৳1,000 on Today for IDLC");
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Payment removed")).toBeVisible();
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳10,550");
+});
+
+test("FR-2.11 a payment row on /transactions opens the payment editor and can be deleted", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+  const today = todayInDhaka();
+  const debt = await seedDebt(user.id, { person: "Rakib", amount: "5000", date: today });
+  await testDb.debtPayment.create({
+    data: {
+      debtId: debt.id,
+      userId: user.id,
+      amount: "2000",
+      date: new Date(`${today}T00:00:00Z`),
+    },
+  });
+
+  await page.goto("/transactions");
+  const row = page.getByTestId("ledger-row").filter({ hasText: "Rakib paid back" });
+  await row.getByRole("button", { name: "Actions for Rakib paid back" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit payment" });
+  await expect(dialog.getByLabel("Amount (৳)")).toHaveValue("2000");
+  await expect(dialog).toContainText("Remaining: ৳3,000");
+  await dialog.getByLabel("Amount (৳)").fill("2500");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Payment updated")).toBeVisible();
+  await expect(row).toContainText("+৳2,500");
+
+  await row.getByRole("button", { name: "Actions for Rakib paid back" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Delete payment?" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(page.getByText("Payment removed")).toBeVisible();
+  await expect(row).toHaveCount(0);
 });

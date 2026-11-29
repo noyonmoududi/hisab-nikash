@@ -4,17 +4,37 @@ import { randomUUID } from "node:crypto";
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import type { z } from "zod";
 
 import { NOT_FOUND, UNEXPECTED_ERROR_MESSAGE, type ActionResult } from "@/lib/action-result";
 import { requireUser } from "@/lib/auth/require-user";
 import { prisma } from "@/lib/db";
 
-import { getDebt, getDebtFormOptions, type DebtFormOptions, type DebtView } from "./queries";
-import { debtId, debtInput, loanTerms, type DebtInput } from "./schema";
+import { debtInfo } from "@/lib/domain/debt";
+import { todayInDhaka } from "@/lib/domain/dates";
 
-// Spec 05 FR-5.1–5.3, FR-5.9, BR-5.1–5.3, BR-5.5. Actions `createDebt`, `updateDebt`,
-// `deleteDebt` (payments are T5.2). Revalidates `/debts`, `/transactions`, `/dashboard`,
-// `/budgets`, `/analytics`. CLAUDE.md hard rules 1–7.
+import {
+  getDebt,
+  getDebtFormOptions,
+  getPayment,
+  type DebtFormOptions,
+  type DebtPaymentView,
+  type DebtView,
+} from "./queries";
+import {
+  debtId,
+  debtInput,
+  loanTerms,
+  paymentFields,
+  paymentId,
+  paymentInput,
+  type DebtInput,
+  type PaymentFields,
+} from "./schema";
+
+// Spec 05 FR-5.1–5.4, FR-5.6, FR-5.9, BR-5.1–5.5. Actions `createDebt`, `updateDebt`,
+// `deleteDebt`, `addPayment`, `updatePayment`, `deletePayment`. Revalidates `/debts`,
+// `/transactions`, `/dashboard`, `/budgets`, `/analytics`. CLAUDE.md hard rules 1–7.
 //
 // FR-5.9: the person is linked by a case-insensitive name match or created in the same
 // transaction. `Person` has a unique index on ("userId", lower(name)); if two saves race to
@@ -37,10 +57,14 @@ function unexpected(action: string, userId: string, error: unknown): ActionResul
   return { ok: false, message: UNEXPECTED_ERROR_MESSAGE };
 }
 
-type Parsed = { ok: true; data: DebtInput } | { ok: false; result: ActionResult<never> };
+type Parsed<T> = { ok: true; data: T } | { ok: false; result: ActionResult<never> };
 
-function validate(raw: unknown): Parsed {
-  const parsed = debtInput.safeParse(raw);
+function validate(raw: unknown): Parsed<DebtInput> {
+  return validateWith(debtInput, raw);
+}
+
+function validateWith<S extends z.ZodTypeAny>(schema: S, raw: unknown): Parsed<z.output<S>> {
+  const parsed = schema.safeParse(raw);
   if (parsed.success) return { ok: true, data: parsed.data };
   const fieldErrors = Object.fromEntries(
     Object.entries(parsed.error.flatten().fieldErrors as Record<string, unknown>).filter(
@@ -196,5 +220,156 @@ export async function getDebtForEdit(
     return { ok: true, data: { debt, options } };
   } catch (error) {
     return unexpected("getDebtForEdit", user.id, error);
+  }
+}
+
+// ---------- Payments (FR-5.4, FR-5.6, BR-5.1, BR-5.4, BR-5.5) ----------
+
+/**
+ * Locks the user's record for the rest of the transaction and returns what the settle check
+ * needs. Null when it isn't theirs. The lock keeps "fully settled" (AT-5.3) right when two
+ * payments land at once.
+ */
+async function lockDebt(tx: Tx, id: string, userId: string) {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Debt" WHERE id = ${id} AND "userId" = ${userId} FOR UPDATE`;
+  if (rows.length !== 1) return null;
+  return tx.debt.findUniqueOrThrow({
+    where: { id },
+    select: {
+      kind: true,
+      amount: true,
+      ratePct: true,
+      tenureMonths: true,
+      person: { select: { name: true } },
+    },
+  });
+}
+
+async function paidOn(tx: Tx, debtId: string): Promise<number> {
+  const { _sum } = await tx.debtPayment.aggregate({ where: { debtId }, _sum: { amount: true } });
+  return Number(_sum.amount ?? 0);
+}
+
+function paymentData(input: PaymentFields) {
+  return {
+    amount: decimal(input.amount),
+    date: day(input.date),
+    methodId: input.methodId,
+    note: input.note ?? null,
+  };
+}
+
+export type AddPaymentResult = {
+  id: string;
+  personName: string;
+  /** AT-5.3: this payment took the record from open to settled. */
+  settled: boolean;
+};
+
+/** FR-5.4: a payment on one of the user's records. BR-5.4: overpaying is allowed. */
+export async function addPayment(raw: unknown): Promise<ActionResult<AddPaymentResult>> {
+  const user = await requireUser();
+  const input = validateWith(paymentInput, raw);
+  if (!input.ok) return input.result;
+  const { debtId: recordId, ...fields } = input.data;
+
+  try {
+    if (!(await ownsMethod(user.id, fields.methodId))) return NOT_FOUND;
+    const today = todayInDhaka();
+    const outcome = await prisma.$transaction(async (tx) => {
+      const debt = await lockDebt(tx, recordId, user.id);
+      if (!debt) return null;
+      const terms = {
+        kind: debt.kind,
+        amount: Number(debt.amount),
+        ratePct: debt.ratePct === null ? null : Number(debt.ratePct),
+        tenureMonths: debt.tenureMonths,
+      };
+      const before = debtInfo(terms, await paidOn(tx, recordId), today);
+      const payment = await tx.debtPayment.create({
+        data: { debtId: recordId, userId: user.id, ...paymentData(fields) },
+        select: { id: true },
+      });
+      const after = debtInfo(terms, await paidOn(tx, recordId), today);
+      return {
+        id: payment.id,
+        personName: debt.person.name,
+        settled: !before.settled && after.settled,
+      };
+    });
+    if (!outcome) return NOT_FOUND;
+    revalidate();
+    return { ok: true, data: outcome };
+  } catch (error) {
+    return unexpected("addPayment", user.id, error);
+  }
+}
+
+/** FR-5.6: edit a payment's amount, date, method and note. It stays on its record. */
+export async function updatePayment(
+  id: unknown,
+  raw: unknown,
+): Promise<ActionResult<{ id: string }>> {
+  const user = await requireUser();
+  const parsedId = paymentId.safeParse(id);
+  if (!parsedId.success) return NOT_FOUND;
+  const input = validateWith(paymentFields, raw);
+  if (!input.ok) return input.result;
+
+  try {
+    if (!(await ownsMethod(user.id, input.data.methodId))) return NOT_FOUND;
+    const { count } = await prisma.debtPayment.updateMany({
+      where: { id: parsedId.data, userId: user.id },
+      data: paymentData(input.data),
+    });
+    if (count === 0) return NOT_FOUND;
+    revalidate();
+    return { ok: true, data: { id: parsedId.data } };
+  } catch (error) {
+    return unexpected("updatePayment", user.id, error);
+  }
+}
+
+/** FR-5.6, BR-5.5: deletes one payment (the UI confirms first). */
+export async function deletePayment(id: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsedId = paymentId.safeParse(id);
+  if (!parsedId.success) return NOT_FOUND;
+
+  try {
+    const { count } = await prisma.debtPayment.deleteMany({
+      where: { id: parsedId.data, userId: user.id },
+    });
+    if (count === 0) return NOT_FOUND;
+    revalidate();
+    return { ok: true, data: undefined };
+  } catch (error) {
+    return unexpected("deletePayment", user.id, error);
+  }
+}
+
+/**
+ * FR-2.11: a payment row on /transactions opens the payment editor. Read-only: returns the
+ * payment, its record (for the remaining and interest share) and the dialog options.
+ */
+export async function getPaymentForEdit(
+  id: unknown,
+): Promise<ActionResult<{ payment: DebtPaymentView; debt: DebtView; options: DebtFormOptions }>> {
+  const user = await requireUser();
+  const parsedId = paymentId.safeParse(id);
+  if (!parsedId.success) return NOT_FOUND;
+
+  try {
+    const payment = await getPayment(user.id, parsedId.data);
+    if (!payment) return NOT_FOUND;
+    const [debt, options] = await Promise.all([
+      getDebt(user.id, payment.debtId),
+      getDebtFormOptions(user.id),
+    ]);
+    if (!debt) return NOT_FOUND;
+    return { ok: true, data: { payment, debt, options } };
+  } catch (error) {
+    return unexpected("getPaymentForEdit", user.id, error);
   }
 }

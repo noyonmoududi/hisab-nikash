@@ -7,18 +7,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { shortDay } from "@/features/savings/format";
-import type { DebtInfo } from "@/lib/domain/debt";
+import { emiPreset, type DebtInfo } from "@/lib/domain/debt";
 import { formatMoney } from "@/lib/domain/money";
 import { cn } from "@/lib/utils";
 
-import { KIND_BADGE } from "../copy";
+import { KIND_BADGE, paymentButtonLabel } from "../copy";
 import type { DebtFormOptions, DebtView } from "../queries";
 import { DebtDialog, toEditableDebt } from "./DebtDialog";
+import { DebtHistory } from "./DebtHistory";
 import { DeleteDebtDialog } from "./DeleteDebtDialog";
+import { PaymentDialog } from "./PaymentDialog";
 
 // Spec 05 FR-5.5. Layout from the design prototype's debt `.card`: kind badge, name,
 // date · note, remaining ("to receive" / "to pay"), bar, paid of total with the due chip,
-// loan terms with EMI, edit / delete. Payment buttons and the history come in T5.2.
+// loan terms with EMI, edit / delete, the payment buttons while open (FR-5.4: "Record money
+// received" / "Record payment", "Pay 1 EMI" for loans) and the history (FR-5.6).
 
 type Props = { debt: DebtView & { info: DebtInfo }; options: DebtFormOptions };
 
@@ -33,11 +36,13 @@ const chip = "rounded-full px-2 text-[11.5px] font-semibold";
 export function DebtCard({ debt, options }: Props) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [payPreset, setPayPreset] = useState<number | null | undefined>(undefined);
   const { money, today } = options;
   const { info } = debt;
   const lent = debt.kind === "LENT";
   const pct = info.total > 0 ? Math.min(100, (info.paid / info.total) * 100) : 0;
   const name = debt.personName;
+  const emi = emiPreset(info);
 
   return (
     <article
@@ -121,6 +126,36 @@ export function DebtCard({ debt, options }: Props) {
         </div>
       ) : null}
 
+      {info.settled ? null : (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" className="rounded-xl font-semibold" onClick={() => setPayPreset(null)}>
+            {paymentButtonLabel(debt.kind)}
+          </Button>
+          {emi !== null ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-xl font-semibold"
+              onClick={() => setPayPreset(emi)}
+            >
+              Pay 1 EMI
+            </Button>
+          ) : null}
+        </div>
+      )}
+
+      <DebtHistory debt={debt} options={options} onEditRecord={() => setEditOpen(true)} />
+
+      {payPreset !== undefined ? (
+        <PaymentDialog
+          key={String(payPreset)}
+          options={options}
+          debt={debt}
+          preset={payPreset}
+          open
+          onOpenChange={(o) => !o && setPayPreset(undefined)}
+        />
+      ) : null}
       <DebtDialog
         options={options}
         debt={toEditableDebt(debt)}
