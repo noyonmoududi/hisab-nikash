@@ -35,19 +35,20 @@ enum BudgetScope {
 }
 
 model User {
-  id          String          @id @default(cuid())
-  firebaseUid String          @unique
-  email       String?
-  createdAt   DateTime        @default(now())
-  settings    UserSettings?
-  categories  Category[]
-  methods     PaymentMethod[]
-  people      Person[]
-  expenses    Expense[]
-  budgets     Budget[]
-  goals       Goal[]
-  debts       Debt[]
-  aiRequests  AiRequest[]
+  id              String           @id @default(cuid())
+  firebaseUid     String           @unique
+  email           String?
+  createdAt       DateTime         @default(now())
+  settings        UserSettings?
+  categories      Category[]
+  methods         PaymentMethod[]
+  people          Person[]
+  expenses        Expense[]
+  budgets         Budget[]
+  budgetOverrides BudgetOverride[]
+  goals           Goal[]
+  debts           Debt[]
+  aiRequests      AiRequest[]
 }
 
 model UserSettings {
@@ -117,15 +118,30 @@ model Expense {
 }
 
 model Budget {
-  id         String      @id @default(cuid())
+  id         String           @id @default(cuid())
   userId     String
   scope      BudgetScope
-  categoryId String?     @unique
-  limit      Decimal     @db.Decimal(14, 2)
-  isDemo     Boolean     @default(false)
-  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  categoryId String?          @unique
+  limit      Decimal          @db.Decimal(14, 2)
+  isDemo     Boolean          @default(false)
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category?        @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  overrides  BudgetOverride[]
   // migration adds: CREATE UNIQUE INDEX budget_one_all_per_user ON "Budget"("userId") WHERE scope = 'ALL';
+}
+
+// Spec 03 FR-3.8: a one-month limit for a budget. month = YYYY-MM.
+model BudgetOverride {
+  id       String  @id @default(cuid())
+  userId   String
+  budgetId String
+  month    String  @db.Char(7)
+  limit    Decimal @db.Decimal(14, 2)
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  budget   Budget  @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+
+  @@unique([budgetId, month])
+  @@index([userId, month])
 }
 
 model Goal {

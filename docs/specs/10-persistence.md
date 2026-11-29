@@ -41,10 +41,10 @@ Each route segment has `error.tsx` (with `reset()` "Try again") and `not-found.t
 
 | ID | Requirement |
 | --- | --- |
-| FR-10.1 | "Download backup" → `GET /api/export/backup` returns JSON `{ version: 1, exportedAt, settings, categories, methods, people, expenses, budgets, goals, goalEntries, debts, payments }` as `hisabnikash-backup-YYYY-MM-DD.json` |
+| FR-10.1 | "Download backup" → `GET /api/export/backup` returns JSON `{ version: 1, exportedAt, settings, categories, methods, people, expenses, budgets, budgetOverrides, goals, goalEntries, debts, payments }` as `hisabnikash-backup-YYYY-MM-DD.json` |
 | FR-10.2 | "Restore backup" uploads to `POST /api/import/backup` (≤ 5 MB). Zod validates the whole file; one transaction deletes current data and inserts the backup with fresh ids, remapping references |
 | FR-10.3 | Restore confirms: "This replaces all your current data." |
-| FR-10.4 | "Delete all data" (`AlertDialog`, type DELETE) deletes expenses, budgets, goals, debts and people in one transaction; settings, categories, methods stay |
+| FR-10.4 | "Delete all data" (`AlertDialog`, type DELETE) deletes expenses, budgets (with their overrides), goals, debts and people in one transaction; settings, categories, methods stay |
 | FR-10.5 | A backup from the claude.ai prototype (`tx`, `budgets`, `goals`, `debts`, `settings`) is accepted as `version: 0` and converted (categories and methods created by name) |
 
 Prototype backup shape (version 0):

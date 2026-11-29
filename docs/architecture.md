@@ -151,6 +151,7 @@ The schema is `prisma/schema.prisma` (validated). Key points:
 - `Expense.categoryId`, every `methodId` and `Debt.personId` are `onDelete: Restrict`; delete flows reassign first (spec 09).
 - `GoalEntry.amount` is signed (+ deposit, − withdrawal); `isOpening` marks money saved before tracking.
 - `Debt.countsInTotals = false` marks debts from before tracking.
+- `BudgetOverride` holds a one-month limit (`month` = `YYYY-MM`) for a `Budget`, unique per budget and month, cascading with the budget (spec 03 FR-3.8).
 - `LedgerEntry` is a SQL view (`docs/sql/ledger_entry_view.sql`) that unions expenses, debt openings, debt payments and goal entries into one history. It powers history, filters, pagination, CSV and AI search.
 
 **Entry kinds (LedgerEntry.kind)**
@@ -173,7 +174,7 @@ The schema is `prisma/schema.prisma` (validated). Key points:
 | --- | --- | --- |
 | Auth | — | `POST /api/auth/session`, `DELETE /api/auth/session` |
 | Expenses | `createExpense`, `updateExpense`, `deleteExpense` | `GET /api/export/csv` |
-| Budgets | `upsertBudget`, `deleteBudget`, `applyBudgetSuggestions` | — |
+| Budgets | `upsertBudget`, `deleteBudget`, `setBudgetOverride`, `clearBudgetOverride`, `applyBudgetSuggestions` | — |
 | Savings | `createGoal`, `updateGoal`, `deleteGoal`, `addGoalEntry`, `updateGoalEntry`, `deleteGoalEntry` | — |
 | Debts | `createDebt`, `updateDebt`, `deleteDebt`, `addPayment`, `updatePayment`, `deletePayment` | — |
 | Settings | `updateSettings`, `createCategory`, `renameCategory`, `recolorCategory`, `deleteCategory`, `createMethod`, `renameMethod`, `deleteMethod`, `createPerson`, `renamePerson`, `deletePerson`, `loadExampleData`, `removeExampleData`, `deleteAllData` | `GET /api/export/backup`, `POST /api/import/backup` |

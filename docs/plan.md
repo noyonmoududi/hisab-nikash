@@ -71,9 +71,13 @@ Do not touch other features.
 
 ## Phase 4: Budgets and savings
 
-- [ ] **T4.1 Budgets**
+- [x] **T4.1 Budgets**
   - Read: `docs/specs/03-budgets.md`
   - Done when: AT-3.1 – AT-3.5 pass
+- [x] **T4.1b Upcoming-month budget overrides** (added 2026-11-29, outside the original plan)
+  - Read: `docs/specs/03-budgets.md` (FR-3.3, FR-3.8–3.10, Formulas "Limit (month)", BR-3.6–3.8)
+  - Build: `BudgetOverride` model + migration (dev and test branches), `budgetOverrideInput`, `setBudgetOverride` / `clearBudgetOverride`, override join in `getBudgetProgress`, picker with the next 3 months marked "upcoming", "Apply to" in the edit dialog, override label and "Use usual limit" on the card
+  - Done when: AT-3.6 – AT-3.9 pass; AT-3.1 – AT-3.5 still pass
 - [ ] **T4.2 Savings goals**
   - Read: `docs/specs/04-savings.md`
   - Done when: AT-4.1 – AT-4.5 pass

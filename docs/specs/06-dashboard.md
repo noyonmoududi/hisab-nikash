@@ -22,7 +22,7 @@ The dashboard answers "how is this month going?" in one screen: spending so far 
 | --- | --- | --- |
 | Spent this month | Expenses this month + loan interest | Pace = spent − (last month total ÷ last month days × today's day); "৳X more" (red) / "৳X less" (green) "than last month at this point" |
 | Spent today | Expenses dated today | "Average ৳X a day this month" = month spent ÷ today's day |
-| Left in budget | ALL limit − month spent (red if negative) | "of ৳X for the month", or "Set an All spending budget" |
+| Left in budget | ALL limit for this month (override included, spec 03 BR-3.8) − month spent (red if negative) | "of ৳X for the month", or "Set an All spending budget" |
 | In savings goals | Sum of all goals' saved | "n goals" |
 | Others owe you | Remaining on open LENT debts | "Money you lent" |
 | You owe | Remaining on BORROWED + LOAN | "Borrowed + loans" |
