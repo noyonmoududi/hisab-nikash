@@ -94,7 +94,7 @@ Do not touch other features.
 
 ## Phase 6: Dashboard and analytics
 
-- [ ] **T6.1 Dashboard**
+- [x] **T6.1 Dashboard**
   - Read: `docs/specs/06-dashboard.md`
   - Build: `getDashboard`, tiles, 30-day chart, budgets panel, recent list, welcome banner, `loadExampleData` / `removeExampleData`
   - Done when: AT-6.1 – AT-6.4 pass

@@ -7,8 +7,18 @@ import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 
 import { NOT_FOUND, UNEXPECTED_ERROR_MESSAGE, type ActionResult } from "@/lib/action-result";
+import { DEFAULT_CATEGORIES } from "@/lib/auth/first-sign-in";
 import { requireUser } from "@/lib/auth/require-user";
 import { prisma } from "@/lib/db";
+import { todayInDhaka } from "@/lib/domain/dates";
+
+import {
+  EXAMPLE_ALREADY_LOADED,
+  EXAMPLE_CATEGORIES,
+  EXAMPLE_METHODS,
+  EXAMPLE_PEOPLE,
+  exampleData,
+} from "./example-data";
 
 import {
   alreadyExistsMessage,
@@ -388,4 +398,200 @@ export async function deletePerson(id: unknown): Promise<ActionResult> {
     await prisma.person.delete({ where: { id: personId } });
     return OK;
   });
+}
+
+// ---------- Example data ----------
+// Spec 06 › Example data, FR-6.8, FR-6.9; spec 09 FR-9.9. Every row is `isDemo = true` and
+// settings stay untouched. Categories, methods and people are matched to the user's lists by
+// name (case-insensitive) and created when missing; created ones stay after removal, except
+// example people left without any debt. A budget whose target already has one is skipped.
+
+const isoDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const FALLBACK_COLOR = "#7a7f8c";
+
+type Tx = Prisma.TransactionClient;
+
+async function hasDemoRows(tx: Tx, userId: string): Promise<boolean> {
+  const where = { userId, isDemo: true };
+  const counts = await Promise.all([
+    tx.expense.count({ where }),
+    tx.budget.count({ where }),
+    tx.goal.count({ where }),
+    tx.debt.count({ where }),
+  ]);
+  return counts.some((n) => n > 0);
+}
+
+type Named = { id: string; name: string; sortOrder?: number };
+
+/** lower-case name → id for `names`; `create` makes the missing ones (with the next sortOrder). */
+async function ensureNamed(
+  rows: Named[],
+  names: readonly string[],
+  create: (name: string, sortOrder: number) => Promise<{ id: string }>,
+): Promise<Map<string, string>> {
+  const ids = new Map(rows.map((r) => [r.name.toLowerCase(), r.id]));
+  let order = rows.reduce((max, r) => Math.max(max, r.sortOrder ?? -1), -1);
+  for (const name of names) {
+    if (ids.has(name.toLowerCase())) continue;
+    const row = await create(name, ++order);
+    ids.set(name.toLowerCase(), row.id);
+  }
+  return ids;
+}
+
+export type ExampleDataCounts = { expenses: number; budgets: number; goals: number; debts: number };
+
+/** FR-6.8 "Load example data": one transaction; refused while example rows exist. */
+export async function loadExampleData(): Promise<ActionResult<ExampleDataCounts>> {
+  const user = await requireUser(); // outside try: its redirect must reach Next.js
+  const userId = user.id;
+  const data = exampleData(todayInDhaka());
+  const select = { id: true, name: true, sortOrder: true } as const;
+
+  return guarded("loadExampleData", userId, null, () =>
+    prisma.$transaction(
+      async (tx): Promise<ActionResult<ExampleDataCounts>> => {
+        if (await hasDemoRows(tx, userId)) return { ok: false, message: EXAMPLE_ALREADY_LOADED };
+
+        const [catRows, methodRows, personRows, existingBudgets] = await Promise.all([
+          tx.category.findMany({ where: { userId }, select }),
+          tx.paymentMethod.findMany({ where: { userId }, select }),
+          tx.person.findMany({ where: { userId }, select: { id: true, name: true } }),
+          tx.budget.findMany({ where: { userId }, select: { scope: true, categoryId: true } }),
+        ]);
+        const categories = await ensureNamed(catRows, EXAMPLE_CATEGORIES, (name, sortOrder) =>
+          tx.category.create({
+            data: {
+              userId,
+              name,
+              sortOrder,
+              color: DEFAULT_CATEGORIES.find((c) => c.name === name)?.color ?? FALLBACK_COLOR,
+            },
+            select: { id: true },
+          }),
+        );
+        const methods = await ensureNamed(methodRows, EXAMPLE_METHODS, (name, sortOrder) =>
+          tx.paymentMethod.create({ data: { userId, name, sortOrder }, select: { id: true } }),
+        );
+        const people = await ensureNamed(personRows, EXAMPLE_PEOPLE, (name) =>
+          tx.person.create({ data: { userId, name }, select: { id: true } }),
+        );
+        const cat = (name: string) => categories.get(name.toLowerCase())!;
+        const method = (name: string | null) =>
+          name === null ? null : (methods.get(name.toLowerCase()) ?? null);
+
+        const { count: expenses } = await tx.expense.createMany({
+          data: data.expenses.map((e) => ({
+            userId,
+            amount: e.amount,
+            date: isoDate(e.date),
+            categoryId: cat(e.category),
+            methodId: method(e.method),
+            note: e.note,
+            isDemo: true,
+          })),
+        });
+
+        const hasAll = existingBudgets.some((b) => b.scope === "ALL");
+        const budgeted = new Set(existingBudgets.map((b) => b.categoryId));
+        const budgetRows = data.budgets.flatMap((b): Prisma.BudgetCreateManyInput[] => {
+          if (b.category === null) {
+            return hasAll ? [] : [{ userId, scope: "ALL", limit: b.limit, isDemo: true }];
+          }
+          const categoryId = cat(b.category);
+          if (budgeted.has(categoryId)) return [];
+          return [{ userId, scope: "CATEGORY", categoryId, limit: b.limit, isDemo: true }];
+        });
+        const { count: budgets } = await tx.budget.createMany({ data: budgetRows });
+
+        for (const g of data.goals) {
+          await tx.goal.create({
+            data: {
+              userId,
+              name: g.name,
+              target: g.target,
+              deadline: isoDate(g.deadline),
+              isDemo: true,
+              entries: {
+                create: g.entries.map((e) => ({
+                  userId,
+                  amount: e.amount,
+                  date: isoDate(e.date),
+                  isOpening: e.isOpening,
+                })),
+              },
+            },
+            select: { id: true },
+          });
+        }
+
+        for (const d of data.debts) {
+          await tx.debt.create({
+            data: {
+              userId,
+              kind: d.kind,
+              personId: people.get(d.person.toLowerCase())!,
+              amount: d.amount,
+              date: isoDate(d.date),
+              dueDate: d.dueDate ? isoDate(d.dueDate) : null,
+              note: d.note,
+              methodId: method(d.method),
+              countsInTotals: d.countsInTotals,
+              ratePct: d.ratePct,
+              tenureMonths: d.tenureMonths,
+              isDemo: true,
+              payments: {
+                create: d.payments.map((p) => ({
+                  userId,
+                  amount: p.amount,
+                  date: isoDate(p.date),
+                  methodId: method(p.method),
+                })),
+              },
+            },
+            select: { id: true },
+          });
+        }
+
+        return {
+          ok: true,
+          data: { expenses, budgets, goals: data.goals.length, debts: data.debts.length },
+        };
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    ),
+  );
+}
+
+/** FR-6.9 "Remove example data": deletes every `isDemo` row (their children cascade). */
+export async function removeExampleData(): Promise<ActionResult<ExampleDataCounts>> {
+  const user = await requireUser();
+  const userId = user.id;
+
+  return guarded("removeExampleData", userId, null, () =>
+    prisma.$transaction(async (tx): Promise<ActionResult<ExampleDataCounts>> => {
+      const where = { userId, isDemo: true };
+      const expenses = await tx.expense.deleteMany({ where });
+      const budgets = await tx.budget.deleteMany({ where }); // overrides cascade
+      const goals = await tx.goal.deleteMany({ where }); // entries cascade
+      const debts = await tx.debt.deleteMany({ where }); // payments cascade
+      await tx.person.deleteMany({
+        where: {
+          userId,
+          name: { in: [...EXAMPLE_PEOPLE], mode: "insensitive" },
+          debts: { none: {} },
+        },
+      });
+      return {
+        ok: true,
+        data: {
+          expenses: expenses.count,
+          budgets: budgets.count,
+          goals: goals.count,
+          debts: debts.count,
+        },
+      };
+    }),
+  );
 }

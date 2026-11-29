@@ -49,6 +49,8 @@ test("AT-1.2 new Google user gets defaults and lands on /dashboard", async ({ pa
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
   // FR-1.6: the display name comes from the token and shows on the account card (FR-1.4).
   await expect(page.getByRole("button", { name: "Account menu" })).toContainText("Rahim Uddin");
+  // FR-6.8: a new account sees the welcome banner with the first name (spec 06, T6.1).
+  await expect(page.getByTestId("welcome-banner")).toContainText("Welcome, Rahim!");
 
   const user = await testDb.user.findFirstOrThrow({
     where: { email: "rahim@test.local" },

@@ -33,13 +33,21 @@ function adminAuth() {
 }
 
 /** Creates an email/password user in the emulator and its `User` row. */
-export async function createTestUser(email = `user-${randomUUID()}@test.local`): Promise<TestUser> {
+export async function createTestUser(
+  email = `user-${randomUUID()}@test.local`,
+  displayName?: string,
+): Promise<TestUser> {
   const res = await fetch(
     `http://${emulatorHost()}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password: "password123", returnSecureToken: true }),
+      body: JSON.stringify({
+        email,
+        password: "password123",
+        displayName,
+        returnSecureToken: true,
+      }),
     },
   );
   if (!res.ok) throw new Error(`Emulator signUp failed: ${res.status} ${await res.text()}`);

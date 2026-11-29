@@ -31,6 +31,7 @@ import { formatMoney, type MoneySettings } from "@/lib/domain/money";
 import { cn } from "@/lib/utils";
 
 import { deleteExpense } from "../actions";
+import { dayLabel } from "../filters";
 import { KIND_LABELS, KIND_STYLE } from "../kinds";
 import type { DayGroup, ExpenseFormOptions, LedgerRow } from "../queries";
 import { ExpenseDialog, type EditableExpense } from "./ExpenseDialog";
@@ -42,7 +43,17 @@ import { ExpenseDialog, type EditableExpense } from "./ExpenseDialog";
 
 export type LabelledDay = DayGroup & { label: string };
 
-type Props = { days: LabelledDay[]; options: ExpenseFormOptions };
+type Props = {
+  days: LabelledDay[];
+  options: ExpenseFormOptions;
+  /** Dashboard "Recent" (FR-6.6): one list without day headers; each row shows its date. */
+  flat?: boolean;
+};
+
+/** "Today", "Yesterday", "12 Nov", or "12 Nov 2025" outside the current year. */
+function rowDate(iso: string, today: string): string {
+  return dayLabel(iso, today).split(" · ")[0]!;
+}
 
 function toEditable(row: LedgerRow): EditableExpense {
   return {
@@ -64,7 +75,7 @@ function shortDate(iso: string): string {
   }).format(new Date(`${iso}T00:00:00Z`));
 }
 
-export function LedgerList({ days, options }: Props) {
+export function LedgerList({ days, options, flat = false }: Props) {
   const [removed, markRemoved] = useOptimistic<ReadonlySet<string>, string>(
     new Set(),
     (current, key) => new Set(current).add(key),
@@ -94,41 +105,50 @@ export function LedgerList({ days, options }: Props) {
     .map((d) => ({ ...d, entries: d.entries.filter((e) => !removed.has(e.key)) }))
     .filter((d) => d.entries.length > 0);
 
+  const rowItem = (row: LedgerRow, date?: string) => (
+    <LedgerRowItem
+      key={row.key}
+      row={row}
+      date={date}
+      money={options.money}
+      onEdit={() => setEditing(row)}
+      onDelete={() =>
+        row.source === "goal"
+          ? setDeletingGoalEntry(row)
+          : row.source === "debt"
+            ? setDeletingDebt(row)
+            : row.source === "payment"
+              ? setDeletingPayment(row)
+              : setDeleting(row)
+      }
+    />
+  );
+
   return (
     <>
-      <div className="flex flex-col">
-        {visible.map((day) => (
-          <section key={day.date} aria-label={day.label} className="pt-3.5 first:pt-0">
-            <h2 className="flex justify-between gap-2 border-b pb-1 font-sans text-[12.5px] font-semibold tracking-normal text-muted-foreground">
-              <span>{day.label}</span>
-              {Number(day.spent) > 0 ? (
-                <span className="tabular-nums">
-                  Spent {formatMoney(Number(day.spent), options.money)}
-                </span>
-              ) : null}
-            </h2>
-            <ul>
-              {day.entries.map((row) => (
-                <LedgerRowItem
-                  key={row.key}
-                  row={row}
-                  money={options.money}
-                  onEdit={() => setEditing(row)}
-                  onDelete={() =>
-                    row.source === "goal"
-                      ? setDeletingGoalEntry(row)
-                      : row.source === "debt"
-                        ? setDeletingDebt(row)
-                        : row.source === "payment"
-                          ? setDeletingPayment(row)
-                          : setDeleting(row)
-                  }
-                />
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+      {flat ? (
+        <ul>
+          {visible.flatMap((day) =>
+            day.entries.map((row) => rowItem(row, rowDate(row.date, options.today))),
+          )}
+        </ul>
+      ) : (
+        <div className="flex flex-col">
+          {visible.map((day) => (
+            <section key={day.date} aria-label={day.label} className="pt-3.5 first:pt-0">
+              <h2 className="flex justify-between gap-2 border-b pb-1 font-sans text-[12.5px] font-semibold tracking-normal text-muted-foreground">
+                <span>{day.label}</span>
+                {Number(day.spent) > 0 ? (
+                  <span className="tabular-nums">
+                    Spent {formatMoney(Number(day.spent), options.money)}
+                  </span>
+                ) : null}
+              </h2>
+              <ul>{day.entries.map((row) => rowItem(row))}</ul>
+            </section>
+          ))}
+        </div>
+      )}
 
       {editing?.source === "debt" ? (
         <LedgerDebtEditor key={editing.key} debtId={editing.sourceId} onClose={closeEditor} />
@@ -238,11 +258,14 @@ export function LedgerList({ days, options }: Props) {
 
 function LedgerRowItem({
   row,
+  date,
   money,
   onEdit,
   onDelete,
 }: {
   row: LedgerRow;
+  /** Flat list only: the row's date, first in the sub-line. */
+  date?: string;
   money: MoneySettings;
   onEdit: () => void;
   onDelete: () => void;
@@ -252,8 +275,8 @@ function LedgerRowItem({
   const iconColor = isExpense ? (row.categoryColor ?? style.color) : style.color;
   const glyph = isExpense ? (row.categoryName ?? row.title).slice(0, 1) : style.glyph;
   const sub = isExpense
-    ? [row.categoryName, row.methodName]
-    : [row.methodName, row.countsInTotals ? null : "not counted", row.note];
+    ? [date, row.categoryName, row.methodName]
+    : [date, row.methodName, row.countsInTotals ? null : "not counted", row.note];
   const amount = `${row.flow > 0 ? "+" : "−"}${formatMoney(Number(row.amount), money)}`;
 
   return (

@@ -1,13 +1,17 @@
 import type { Page } from "@playwright/test";
 
+import { monthName } from "@/lib/domain/budget";
+import { todayInDhaka } from "@/lib/domain/dates";
+
 import { expect, test } from "./fixtures";
 
 // Plan T1.2: app shell. No AT ids; tests follow the task's "Done when":
 // every route renders a placeholder behind auth, and keyboard navigation works.
 
-// `nav` is the rail/bottom-nav label, `title` the page's <h1> (design prototype copy).
+// `nav` is the rail/bottom-nav label, `title` the page's <h1> (design prototype copy). The
+// dashboard's <h1> is the current month's name (spec 06 FR-6.1).
 const ROUTES = [
-  { path: "/dashboard", nav: "Dashboard", title: "Dashboard" },
+  { path: "/dashboard", nav: "Dashboard", title: monthName(todayInDhaka().slice(0, 7)) },
   { path: "/transactions", nav: "Transactions", title: "Transactions" },
   { path: "/budgets", nav: "Budgets", title: "Budgets" },
   { path: "/savings", nav: "Savings", title: "Savings" },

@@ -211,6 +211,17 @@ export async function listLedger(
   };
 }
 
+/** The `limit` newest rows of the user's history (dashboard FR-6.6), same order as FR-2.4. */
+export async function listRecentLedger(userId: string, limit: number): Promise<LedgerRow[]> {
+  return prisma.$queryRaw<LedgerRow[]>`
+    SELECT ${ROW_COLUMNS}
+    ${FROM}
+    LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId"
+    WHERE l."userId" = ${userId}
+    ORDER BY l."date" DESC, l."key" DESC
+    LIMIT ${limit}`;
+}
+
 // ---------- CSV export (FR-2.10) ----------
 
 export const EXPORT_BATCH_SIZE = 1000;
