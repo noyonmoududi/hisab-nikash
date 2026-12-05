@@ -4,6 +4,7 @@ import { MobileTopBar } from "@/components/shell/MobileTopBar";
 import { QuickAddSlot } from "@/components/shell/QuickAddSlot";
 import { aiEnabled as isAiEnabled } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth/require-user";
+import { cn } from "@/lib/utils";
 
 // T1.2 app shell, following the design prototype: desktop rail with the account card,
 // mobile top bar + floating bottom nav, sticky top bar holding the quick-add slot (T7.2).
@@ -25,9 +26,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AppSidebar user={user} aiEnabled={aiEnabled} />
       <MobileTopBar user={user} />
       <div className="min-w-0 px-4 pb-[104px] md:px-7 md:pb-12">
-        {/* Top bar (prototype `.topbar`). T7.2: make it `md:sticky md:top-0 md:bg-background`
-            once the quick-add bar fills it; while empty, a solid bar would cover the glow. */}
-        <div className="flex flex-col gap-2.5 pt-3 pb-3 md:pt-4">
+        {/* Top bar (prototype `.topbar`): sticky with a solid background on desktop once the
+            quick-add bar fills it; static on mobile, where the mobile top bar is sticky. */}
+        <div
+          className={cn(
+            "flex flex-col gap-2.5 pt-3 pb-3 md:pt-4",
+            aiEnabled && "md:sticky md:top-0 md:z-20 md:bg-background",
+          )}
+        >
           <QuickAddSlot aiEnabled={aiEnabled} />
         </div>
         <main id="content" tabIndex={-1} className="outline-none">

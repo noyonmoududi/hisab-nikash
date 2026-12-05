@@ -108,7 +108,7 @@ Do not touch other features.
   - Read: `docs/specs/08-ai.md` (Shared setup, BR)
   - Build: `lib/ai/{client.ts, quota.ts, snapshot.ts, tools.ts, prompts.ts}`, fake client for tests, `aiEnabled` flag in layout
   - Done when: AT-8.4 passes
-- [ ] **T7.2 Quick add**
+- [x] **T7.2 Quick add**
   - Read: spec 08 (Quick add)
   - Done when: AT-8.1, AT-8.2, AT-8.3 pass
 - [ ] **T7.3 Insights and budget suggestions**

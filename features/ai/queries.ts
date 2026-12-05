@@ -2,6 +2,8 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { monthBounds } from "@/lib/domain/budget";
+import { debtInfo } from "@/lib/domain/debt";
+import { DEFAULT_CURRENCY } from "@/lib/domain/money";
 
 // Spec 08: the SQL the AI snapshot and the chat tools need beyond what the other features
 // already query. Every query is scoped by `userId`; sums are done in SQL (hard rule 7).
@@ -57,4 +59,98 @@ export async function optionNames(
     prisma.paymentMethod.findMany({ where: { userId }, select: { id: true, name: true } }),
   ]);
   return { categories, methods };
+}
+
+/** Spec 08 FR-8.2 / FR-8.4: what quick add tells the model and maps its names back onto. */
+export type QuickAddContext = {
+  categories: NamedOption[];
+  methods: NamedOption[];
+  defaultMethodId: string | null;
+  money: { currency: string; numberFormat: "LAKH" | "INTL" };
+  goals: string[];
+  /** Records not yet settled, oldest first. */
+  openDebts: { person: string; kind: "lent" | "borrowed" | "loan" }[];
+};
+
+export async function quickAddContext(userId: string, today: string): Promise<QuickAddContext> {
+  const [categories, methods, settings, goals, debts] = await Promise.all([
+    prisma.category.findMany({
+      where: { userId },
+      select: { id: true, name: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+    prisma.paymentMethod.findMany({
+      where: { userId },
+      select: { id: true, name: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+    prisma.userSettings.findUnique({
+      where: { userId },
+      select: { defaultMethodId: true, currency: true, numberFormat: true },
+    }),
+    prisma.goal.findMany({ where: { userId }, select: { name: true }, orderBy: { name: "asc" } }),
+    openDebts(userId, today),
+  ]);
+  return {
+    categories,
+    methods,
+    defaultMethodId: settings?.defaultMethodId ?? null,
+    money: {
+      currency: settings?.currency ?? DEFAULT_CURRENCY,
+      numberFormat: settings?.numberFormat ?? "LAKH",
+    },
+    goals: goals.map((g) => g.name),
+    openDebts: debts.map((d) => ({
+      person: d.personName,
+      kind: d.kind.toLowerCase() as "lent" | "borrowed" | "loan",
+    })),
+  };
+}
+
+export type OpenDebt = {
+  id: string;
+  personName: string;
+  kind: "LENT" | "BORROWED" | "LOAN";
+};
+
+/** The user's unsettled records, oldest first (FR-8.7 "first open debt"). Sums in SQL. */
+export async function openDebts(
+  userId: string,
+  today: string,
+  db: Pick<typeof prisma, "$queryRaw"> = prisma,
+): Promise<OpenDebt[]> {
+  const rows = await db.$queryRaw<
+    {
+      id: string;
+      personName: string;
+      kind: "LENT" | "BORROWED" | "LOAN";
+      amount: string;
+      ratePct: string | null;
+      tenureMonths: number | null;
+      paid: string;
+    }[]
+  >`
+    SELECT d."id", p."name" AS "personName", d."kind"::text AS "kind",
+           d."amount"::text AS "amount", d."ratePct"::text AS "ratePct", d."tenureMonths",
+           COALESCE((SELECT SUM(x."amount") FROM "DebtPayment" x WHERE x."debtId" = d."id"), 0)::text AS "paid"
+    FROM "Debt" d
+    JOIN "Person" p ON p."id" = d."personId" AND p."userId" = d."userId"
+    WHERE d."userId" = ${userId}
+    ORDER BY d."date" ASC, d."id" ASC`;
+  return rows
+    .filter(
+      (r) =>
+        !debtInfo(
+          {
+            kind: r.kind,
+            amount: Number(r.amount),
+            ratePct: r.ratePct === null ? null : Number(r.ratePct),
+            tenureMonths: r.tenureMonths,
+            dueDate: null,
+          },
+          Number(r.paid),
+          today,
+        ).settled,
+    )
+    .map(({ id, personName, kind }) => ({ id, personName, kind }));
 }
