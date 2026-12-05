@@ -114,7 +114,7 @@ Do not touch other features.
 - [x] **T7.3 Insights and budget suggestions**
   - Read: spec 08 (Insights, Budget suggestions)
   - Done when: insights stream in the dashboard card; suggestions apply via `applyBudgetSuggestions`
-- [ ] **T7.4 Chat assistant**
+- [x] **T7.4 Chat assistant**
   - Read: spec 08 (Chat assistant)
   - Done when: AT-8.5, AT-8.6 pass
 

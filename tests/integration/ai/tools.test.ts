@@ -8,7 +8,7 @@ import { seedDebt } from "../../helpers/seed";
 import { seedUser, type SeededUser } from "../helpers";
 
 // Spec 08 FR-8.8 (snapshot) and the chat tools table; BR-8.2/BR-8.3; task T7.1.
-// T7.4 adds the chat route tests (AT-8.5, AT-8.6 end to end).
+// The chat route tests (AT-8.5, AT-8.6 end to end) are in chat.test.ts.
 
 const TODAY = "2026-12-05";
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
