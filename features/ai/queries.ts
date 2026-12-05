@@ -1,9 +1,11 @@
 import "server-only";
 
+import { ALL_SPENDING } from "@/features/budgets/options";
+import { listGoals } from "@/features/savings/queries";
 import { prisma } from "@/lib/db";
-import { monthBounds } from "@/lib/domain/budget";
+import { addMonths, monthBounds } from "@/lib/domain/budget";
 import { debtInfo } from "@/lib/domain/debt";
-import { DEFAULT_CURRENCY } from "@/lib/domain/money";
+import { DEFAULT_CURRENCY, round2 } from "@/lib/domain/money";
 
 // Spec 08: the SQL the AI snapshot and the chat tools need beyond what the other features
 // already query. Every query is scoped by `userId`; sums are done in SQL (hard rule 7).
@@ -153,4 +155,72 @@ export async function openDebts(
         ).settled,
     )
     .map(({ id, personName, kind }) => ({ id, personName, kind }));
+}
+
+/** Spec 08 FR-8.11: what budget suggestions send to the model and map its names back onto. */
+export type BudgetSuggestionContext = {
+  /** The last 3 full months (`YYYY-MM`), oldest first. */
+  months: string[];
+  history: { month: string; spent: number; byCategory: { category: string; spent: number }[] }[];
+  categories: NamedOption[];
+  budgets: { scope: "ALL" | "CATEGORY"; categoryId: string | null; name: string; limit: string }[];
+  goals: { name: string; target: number; saved: number; deadline: string | null }[];
+  aiLang: "EN" | "BN";
+  money: { currency: string; numberFormat: "LAKH" | "INTL" };
+};
+
+/** FR-8.11 / FR-8.14: the 3 full months before `today`'s month, budgets, goals and settings. */
+export async function budgetSuggestionContext(
+  userId: string,
+  today: string,
+): Promise<BudgetSuggestionContext> {
+  const month = today.slice(0, 7);
+  const months = [-3, -2, -1].map((n) => addMonths(month, n));
+  const [rows, categories, budgets, goals, settings] = await Promise.all([
+    monthlySpendByCategory(userId, months[0]!, months[2]!),
+    prisma.category.findMany({
+      where: { userId },
+      select: { id: true, name: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+    prisma.budget.findMany({
+      where: { userId },
+      select: { scope: true, categoryId: true, limit: true, category: { select: { name: true } } },
+    }),
+    listGoals(userId),
+    prisma.userSettings.findUnique({
+      where: { userId },
+      select: { aiLang: true, currency: true, numberFormat: true },
+    }),
+  ]);
+
+  const history = months.map((m) => {
+    const byCategory = rows
+      .filter((r) => r.month === m)
+      .map((r) => ({ category: r.category, spent: Number(r.spent) }));
+    return { month: m, spent: round2(byCategory.reduce((s, c) => s + c.spent, 0)), byCategory };
+  });
+
+  return {
+    months,
+    history,
+    categories,
+    budgets: budgets.map((b) => ({
+      scope: b.scope,
+      categoryId: b.categoryId,
+      name: b.category?.name ?? ALL_SPENDING,
+      limit: b.limit.toFixed(2),
+    })),
+    goals: goals.map((g) => ({
+      name: g.name,
+      target: Number(g.target),
+      saved: Number(g.saved),
+      deadline: g.deadline,
+    })),
+    aiLang: settings?.aiLang ?? "EN",
+    money: {
+      currency: settings?.currency ?? DEFAULT_CURRENCY,
+      numberFormat: settings?.numberFormat ?? "LAKH",
+    },
+  };
 }

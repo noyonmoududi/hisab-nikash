@@ -11,12 +11,18 @@ import { prisma } from "@/lib/db";
 import { isEditableMonth, isMonthKey } from "@/lib/domain/budget";
 import { todayInDhaka } from "@/lib/domain/dates";
 
-import { budgetId, budgetInput, budgetOverrideInput, type BudgetInput } from "./schema";
+import {
+  budgetId,
+  budgetInput,
+  budgetOverrideInput,
+  budgetSuggestionsInput,
+  type BudgetInput,
+} from "./schema";
 
 // Spec 03 FR-3.1, FR-3.2, FR-3.8, FR-3.9, BR-3.1, BR-3.2, BR-3.6, BR-3.7;
-// Actions `upsertBudget`, `deleteBudget`, `setBudgetOverride`, `clearBudgetOverride`;
+// Actions `upsertBudget`, `deleteBudget`, `setBudgetOverride`, `clearBudgetOverride`,
+// `applyBudgetSuggestions` (spec 08 FR-8.13, task T7.3);
 // Revalidates `/budgets`, `/dashboard`. CLAUDE.md hard rules 1–5, 7.
-// `applyBudgetSuggestions` comes with the AI suggestions in T7.3.
 
 const REVALIDATE = ["/budgets", "/dashboard"] as const;
 
@@ -199,5 +205,66 @@ export async function deleteBudget(id: unknown): Promise<ActionResult> {
     return { ok: true, data: undefined };
   } catch (error) {
     return unexpected("deleteBudget", user.id, error);
+  }
+}
+
+/**
+ * Spec 08 FR-8.13, spec 03 BR-3.8: sets the picked AI suggestions as repeating limits, in one
+ * transaction. A target with a budget gets the new limit; one without gets a new budget.
+ * One-month overrides are left as they are. Every category must belong to the user.
+ */
+export async function applyBudgetSuggestions(
+  raw: unknown,
+): Promise<ActionResult<{ applied: number }>> {
+  const user = await requireUser();
+  const parsed = budgetSuggestionsInput.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the budgets." };
+  }
+
+  // One write per target; a repeated target keeps its last limit.
+  const byTarget = new Map<string, BudgetInput>();
+  for (const item of parsed.data) {
+    byTarget.set(item.scope === "ALL" ? "ALL" : item.categoryId, item);
+  }
+  const items = [...byTarget.values()];
+  const categoryIds = items.flatMap((i) => (i.scope === "CATEGORY" ? [i.categoryId] : []));
+
+  try {
+    // Hard rule 3: every category must be the user's.
+    if (categoryIds.length) {
+      const owned = await prisma.category.count({
+        where: { id: { in: categoryIds }, userId: user.id },
+      });
+      if (owned !== categoryIds.length) return NOT_FOUND;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      for (const item of items) {
+        const categoryId = item.scope === "CATEGORY" ? item.categoryId : null;
+        const limit = new Prisma.Decimal(item.limit.toFixed(2));
+        const existing = await tx.budget.findFirst({
+          where:
+            item.scope === "ALL"
+              ? { userId: user.id, scope: "ALL" }
+              : { userId: user.id, categoryId },
+          select: { id: true },
+        });
+        if (existing) {
+          await tx.budget.update({ where: { id: existing.id }, data: { limit } });
+        } else {
+          await tx.budget.create({
+            data: { userId: user.id, scope: item.scope, categoryId, limit },
+          });
+        }
+      }
+    });
+    revalidate();
+    return { ok: true, data: { applied: items.length } };
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return { ok: false, message: "Your budgets changed meanwhile. Try again." };
+    }
+    return unexpected("applyBudgetSuggestions", user.id, error);
   }
 }

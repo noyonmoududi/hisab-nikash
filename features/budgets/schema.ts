@@ -38,3 +38,11 @@ export type BudgetOverrideInput = z.output<typeof budgetOverrideInput>;
 
 /** Ids passed separately to `upsertBudget` / `deleteBudget`. Malformed ids → Not found. */
 export const budgetId = z.string().cuid();
+
+/** Spec 08 FR-8.13: the picked AI suggestions; each is a repeating limit for one target. */
+export const budgetSuggestionsInput = z
+  .array(budgetInput)
+  .min(1, "Pick at least one budget.")
+  .max(20, "Too many budgets.");
+
+export type BudgetSuggestionsInput = z.output<typeof budgetSuggestionsInput>;

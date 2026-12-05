@@ -10,6 +10,7 @@ import {
 import { BudgetDialog, type BudgetSummary } from "@/features/budgets/components/BudgetDialog";
 import { BudgetTiles } from "@/features/budgets/components/BudgetTiles";
 import { MonthPicker } from "@/features/budgets/components/MonthPicker";
+import { SuggestBudgetsButton } from "@/features/budgets/components/SuggestBudgetsButton";
 import {
   getBudgetProgress,
   listBudgetCategories,
@@ -17,6 +18,7 @@ import {
   resolveMonth,
 } from "@/features/budgets/queries";
 import { getSettings, moneySettingsOf } from "@/features/settings/queries";
+import { aiEnabled } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth/require-user";
 import {
   budgetStatus,
@@ -30,9 +32,9 @@ import { todayInDhaka } from "@/lib/domain/dates";
 
 export const metadata: Metadata = { title: "Budgets · HisabNikash" };
 
-// Spec 03 FR-3.1–3.5, FR-3.7–3.10; tasks T4.1, T4.1b. `?month=YYYY-MM` picks the month
-// (FR-3.3), including the next 3 months for one-month limits.
-// "Suggest with AI" (FR-3.6) arrives with T7.3.
+// Spec 03 FR-3.1–3.10; tasks T4.1, T4.1b, T7.3. `?month=YYYY-MM` picks the month (FR-3.3),
+// including the next 3 months for one-month limits. "Suggest with AI" (FR-3.6, spec 08) only
+// shows when AI is enabled (BR-8.5).
 
 export default async function BudgetsPage({
   searchParams,
@@ -58,6 +60,7 @@ export default async function BudgetsPage({
   };
   const rows = await getBudgetProgress(user.id, month);
   const money = moneySettingsOf(settings);
+  const withAi = aiEnabled();
 
   const budgets: BudgetSummary[] = rows.map((r) => ({
     id: r.id,
@@ -95,6 +98,7 @@ export default async function BudgetsPage({
         actions={
           <>
             <MonthPicker months={months} value={month} current={current} />
+            {withAi ? <SuggestBudgetsButton /> : null}
             <BudgetDialog
               categories={categories}
               budgets={budgets}
@@ -109,8 +113,8 @@ export default async function BudgetsPage({
 
       {cards.length === 0 ? (
         <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
-          No budgets yet. Press “+ Budget” to set a monthly limit for a category or for all
-          spending.
+          No budgets yet. Press “+ Budget” to set a monthly limit for a category or for all spending
+          {withAi ? ", or “Suggest with AI” to get limits from your last 3 months" : ""}.
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">

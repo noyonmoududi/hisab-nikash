@@ -111,7 +111,7 @@ Do not touch other features.
 - [x] **T7.2 Quick add**
   - Read: spec 08 (Quick add)
   - Done when: AT-8.1, AT-8.2, AT-8.3 pass
-- [ ] **T7.3 Insights and budget suggestions**
+- [x] **T7.3 Insights and budget suggestions**
   - Read: spec 08 (Insights, Budget suggestions)
   - Done when: insights stream in the dashboard card; suggestions apply via `applyBudgetSuggestions`
 - [ ] **T7.4 Chat assistant**

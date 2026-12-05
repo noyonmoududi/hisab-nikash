@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
+import { InsightsCard } from "@/features/ai/components/InsightsCard";
 import { ExampleDataBanner, WelcomeBanner } from "@/features/dashboard/components/Banners";
 import { DailySpendingChart } from "@/features/dashboard/components/DailySpendingChart";
 import { DashboardTiles } from "@/features/dashboard/components/DashboardTiles";
@@ -12,14 +13,15 @@ import { chartDayLabel, dashboardHeading, topBudgets } from "@/features/dashboar
 import { NewExpenseButton } from "@/features/expenses/components/NewExpenseButton";
 import { getExpenseFormOptions } from "@/features/expenses/queries";
 import { getSettings } from "@/features/settings/queries";
+import { aiEnabled } from "@/lib/ai/client";
 import { requireUser, type SessionUser } from "@/lib/auth/require-user";
 import { monthName } from "@/lib/domain/budget";
 import { todayInDhaka } from "@/lib/domain/dates";
 
 export const metadata: Metadata = { title: "Dashboard · HisabNikash" };
 
-// Spec 06 FR-6.1–6.6, FR-6.8, FR-6.9; task T6.1. The AI insights card (FR-6.7) arrives with
-// the AI tasks (T7.x), so it stays hidden while AI is disabled.
+// Spec 06 FR-6.1–6.9; tasks T6.1, T7.3. The AI insights card (FR-6.7, spec 08 FR-8.8) sits
+// next to Recent and is hidden while AI is disabled (BR-8.5).
 
 export default async function DashboardPage() {
   const user = await requireUser();
@@ -63,6 +65,7 @@ async function DashboardContent({ user, today }: { user: SessionUser; today: str
 
       <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <RecentPanel rows={data.recent} options={options} />
+        {aiEnabled() ? <InsightsCard /> : null}
       </div>
     </div>
   );
