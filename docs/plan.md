@@ -104,7 +104,7 @@ Do not touch other features.
 
 ## Phase 7: AI
 
-- [ ] **T7.1 AI foundation**
+- [x] **T7.1 AI foundation**
   - Read: `docs/specs/08-ai.md` (Shared setup, BR)
   - Build: `lib/ai/{client.ts, quota.ts, snapshot.ts, tools.ts, prompts.ts}`, fake client for tests, `aiEnabled` flag in layout
   - Done when: AT-8.4 passes

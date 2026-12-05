@@ -2,6 +2,7 @@ import { AppSidebar } from "@/components/shell/AppSidebar";
 import { BottomNav } from "@/components/shell/BottomNav";
 import { MobileTopBar } from "@/components/shell/MobileTopBar";
 import { QuickAddSlot } from "@/components/shell/QuickAddSlot";
+import { aiEnabled as isAiEnabled } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth/require-user";
 
 // T1.2 app shell, following the design prototype: desktop rail with the account card,
@@ -10,6 +11,8 @@ import { requireUser } from "@/lib/auth/require-user";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { name, email, photoUrl } = await requireUser();
   const user = { name, email, photoUrl };
+  // Spec 08 BR-8.5: no ANTHROPIC_API_KEY → every AI entry point is hidden.
+  const aiEnabled = isAiEnabled();
 
   return (
     <div className="min-h-svh md:grid md:grid-cols-[220px_minmax(0,1fr)]">
@@ -19,19 +22,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       >
         Skip to content
       </a>
-      <AppSidebar user={user} />
+      <AppSidebar user={user} aiEnabled={aiEnabled} />
       <MobileTopBar user={user} />
       <div className="min-w-0 px-4 pb-[104px] md:px-7 md:pb-12">
         {/* Top bar (prototype `.topbar`). T7.2: make it `md:sticky md:top-0 md:bg-background`
             once the quick-add bar fills it; while empty, a solid bar would cover the glow. */}
         <div className="flex flex-col gap-2.5 pt-3 pb-3 md:pt-4">
-          <QuickAddSlot />
+          <QuickAddSlot aiEnabled={aiEnabled} />
         </div>
         <main id="content" tabIndex={-1} className="outline-none">
           {children}
         </main>
       </div>
-      <BottomNav />
+      <BottomNav aiEnabled={aiEnabled} />
     </div>
   );
 }

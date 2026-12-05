@@ -5,13 +5,13 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
-import { MAIN_NAV, isNavActive } from "./nav-items";
+import { MAIN_NAV, isNavActive, withAi } from "./nav-items";
 
 /**
  * Mobile (< md) floating bottom nav from the design prototype (`#nav` at ≤ 820 px):
  * near-black pill, icon-only tabs, lime icon on a faint lime tint when active.
  */
-export function BottomNav() {
+export function BottomNav({ aiEnabled }: { aiEnabled: boolean }) {
   const pathname = usePathname();
 
   return (
@@ -20,7 +20,7 @@ export function BottomNav() {
       className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 md:hidden"
     >
       <ul className="flex items-center justify-around rounded-3xl bg-[#0c1f16] p-2 shadow-[0_12px_30px_rgba(5,25,16,0.35)] dark:border dark:border-[#2a4236] dark:bg-[#17291f]">
-        {MAIN_NAV.map(({ href, label, icon: Icon }) => {
+        {withAi(MAIN_NAV, aiEnabled).map(({ href, label, icon: Icon }) => {
           const active = isNavActive(pathname, href);
           return (
             <li key={href} className="flex-1">

@@ -6,7 +6,7 @@ import { useState, type MouseEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { FOOTER_NAV, MAIN_NAV, isNavActive } from "./nav-items";
+import { FOOTER_NAV, MAIN_NAV, isNavActive, withAi } from "./nav-items";
 
 /**
  * Rail links (design prototype `.nav a`): muted text, 18 px icons, 9 px radius.
@@ -15,8 +15,14 @@ import { FOOTER_NAV, MAIN_NAV, isNavActive } from "./nav-items";
  */
 // Takes a section name, not items: icons are functions and can't be passed from the
 // (server) rail to this client component.
-export function NavLinks({ section }: { section: "main" | "footer" }) {
-  const items = section === "main" ? MAIN_NAV : FOOTER_NAV;
+export function NavLinks({
+  section,
+  aiEnabled,
+}: {
+  section: "main" | "footer";
+  aiEnabled: boolean;
+}) {
+  const items = withAi(section === "main" ? MAIN_NAV : FOOTER_NAV, aiEnabled);
   const pathname = usePathname();
   // Optimistic selection, valid only while still on the page it was clicked from,
   // so it clears itself once navigation lands.
