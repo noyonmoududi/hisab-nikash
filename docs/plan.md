@@ -126,7 +126,7 @@ Phase 7 is done on the Claude API. Phase 7b adds a local Ollama model without ch
   - Read: `docs/specs/11-local-ai-ollama.md` (Architecture), `docs/specs/08-ai.md`
   - Build: `lib/ai/{provider.ts, index.ts, anthropic.ts, fake.ts}`; move the existing Claude calls into `anthropic.ts`; the four AI route handlers call `getProvider()`; AI tests use the fake provider
   - Done when: AT-11.1 passes, all Phase 7 tests still pass, the app behaves the same with `AI_PROVIDER=anthropic`, and no file outside `lib/ai/anthropic.ts` imports `@anthropic-ai/sdk`
-- [ ] **T7.6 Ollama adapter**
+- [x] **T7.6 Ollama adapter**
   - Read: spec 11 (Configuration, Ollama adapter requirements, Business rules)
   - Build: `lib/ai/ollama.ts` (json with `format`, streaming NDJSON, tool loop), env validation (BR-11.2), health check (FR-11.8), optional fallback (FR-11.9), Settings line (FR-11.10)
   - Done when: AT-11.2 – AT-11.8 pass with a mocked Ollama server, and the app works against Ollama on the LAN PC (`OLLAMA_ALLOW_LAN=true`)

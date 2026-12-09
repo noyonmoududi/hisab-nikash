@@ -55,6 +55,7 @@ So: Ollama is the development (and optional self-hosted) provider; Claude API re
 | `OLLAMA_ALLOW_LAN` | `true` \| (empty) | Development only: allow a plain-HTTP private LAN address (192.168.x.x, 10.x.x.x, 172.16–31.x.x) |
 | `OLLAMA_API_KEY` | (empty locally) | Bearer token when Ollama sits behind an auth proxy |
 | `OLLAMA_KEEP_ALIVE` | `10m` | How long Ollama keeps the model loaded |
+| `OLLAMA_NUM_CTX` | `16384` | Context window sent as `options.num_ctx` (Ollama's own default of 4096 silently cuts long prompts) |
 | `AI_FALLBACK_PROVIDER` | (empty) or `anthropic` | Optional: retry once on this provider if the primary is down |
 
 Model choice: pick models from the Ollama library that support **tools** and **structured outputs** and handle Bangla/Banglish reasonably. Record the exact model tags you tested in `.env.example` and in `docs/ai-eval.md` (see Quality evaluation). Pull them first: `ollama pull <model>`.
