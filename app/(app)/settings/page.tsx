@@ -7,11 +7,13 @@ import { MethodsCard } from "@/features/settings/components/MethodsCard";
 import { PeopleCard } from "@/features/settings/components/PeopleCard";
 import { SettingsPanel } from "@/features/settings/components/SettingsPanel";
 import { getOptionLists, getSettings } from "@/features/settings/queries";
+import { aiModelLabel } from "@/lib/ai";
 import { requireUser } from "@/lib/auth/require-user";
 
 export const metadata: Metadata = { title: "Settings · HisabNikash" };
 
 // Spec 09; tasks T3.1 (General) and T3.2 (option lists). Spec 10 adds the Data card.
+// Spec 11 FR-11.10: a read-only "AI model" line under General says where AI requests go.
 // Layout from the design prototype: two `.grid.two` rows of panels,
 // General | Payment methods, then Expense categories | People & lenders.
 
@@ -21,6 +23,7 @@ export default async function SettingsPage() {
   const user = await requireUser();
   const [settings, lists] = await Promise.all([getSettings(user.id), getOptionLists(user.id)]);
   const methods = lists.methods.map(({ id, name }) => ({ id, name }));
+  const aiModel = aiModelLabel();
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -37,6 +40,9 @@ export default async function SettingsPage() {
             settings={settings}
             methods={methods}
           />
+          {aiModel ? (
+            <p className="mt-3 text-[12.5px] text-muted-foreground">AI model: {aiModel}</p>
+          ) : null}
         </SettingsPanel>
         <MethodsCard methods={lists.methods} />
       </div>

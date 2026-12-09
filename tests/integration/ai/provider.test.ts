@@ -7,6 +7,7 @@ import { aiEnabled, aiProviderName, getProvider } from "@/lib/ai";
 import { anthropicProvider } from "@/lib/ai/anthropic";
 import { AiDisabledError } from "@/lib/ai/errors";
 import { fakeProvider } from "@/lib/ai/fake";
+import { ollamaProvider } from "@/lib/ai/ollama";
 
 // Spec 11 AT-11.1 and the T7.5 "done when": `getProvider()` picks the provider from
 // `AI_PROVIDER`; the spec 08 AI tests run on the fake provider (tests/integration/setup.ts);
@@ -35,10 +36,23 @@ describe("getProvider() (spec 11 FR-11.1)", () => {
     expect(getProvider()).toBe(anthropicProvider);
   });
 
-  test("ollama keeps AI off until its adapter exists (T7.6)", () => {
-    process.env.AI_PROVIDER = "ollama";
-    expect(aiEnabled()).toBe(false);
-    expect(() => getProvider()).toThrow(AiDisabledError);
+  test("FR-11.1 AI_PROVIDER=ollama → the Ollama adapter; with a fallback, wrapped", () => {
+    vi.stubEnv("AI_PROVIDER", "ollama");
+    vi.stubEnv("OLLAMA_BASE_URL", "http://localhost:11434");
+    vi.stubEnv("OLLAMA_MODEL_MAIN", "some-model:8b");
+    expect(aiEnabled()).toBe(true);
+    expect(getProvider()).toBe(ollamaProvider);
+
+    vi.stubEnv("AI_FALLBACK_PROVIDER", "fake");
+    const wrapped = getProvider();
+    expect(wrapped).not.toBe(ollamaProvider);
+    expect(wrapped.name).toBe("ollama");
+  });
+
+  test("ollama without OLLAMA_MODEL_MAIN is a configuration error", () => {
+    vi.stubEnv("AI_PROVIDER", "ollama");
+    vi.stubEnv("OLLAMA_MODEL_MAIN", "");
+    expect(() => aiEnabled()).toThrow(/OLLAMA_MODEL_MAIN/);
   });
 
   test("an unknown AI_PROVIDER, or fake in production, is a configuration error", () => {

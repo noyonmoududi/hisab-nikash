@@ -37,6 +37,17 @@ export class AiBusyError extends Error {
 }
 
 /**
+ * The provider could not be reached: connection refused, unknown host, or no answer in time
+ * (spec 11 FR-11.7). The only error the optional fallback provider retries (FR-11.9).
+ */
+export class AiUnreachableError extends Error {
+  constructor(reason: string, options?: { cause?: unknown }) {
+    super(reason, options);
+    this.name = "AiUnreachableError";
+  }
+}
+
+/**
  * The model answered, but not with something we can use (refusal, cut off, invalid JSON).
  * `usage` is set when the call itself went through, so it still counts against the quota.
  */

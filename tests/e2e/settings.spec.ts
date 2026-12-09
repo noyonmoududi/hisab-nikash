@@ -68,3 +68,11 @@ test("currency symbol saves after typing and shows in the expense form", async (
   await page.getByRole("button", { name: "+ Expense" }).click();
   await expect(page.getByRole("dialog").getByLabel("Amount (Tk)")).toBeVisible();
 });
+
+// Spec 11 FR-11.10: Settings says where AI requests go (e2e runs on the Claude provider).
+test("FR-11.10 General shows the read-only AI model line", async ({ page, user }) => {
+  void user; // signs in
+  await page.goto("/settings");
+  const general = page.getByRole("region", { name: "General" });
+  await expect(general.getByText("AI model: Claude (cloud)")).toBeVisible();
+});

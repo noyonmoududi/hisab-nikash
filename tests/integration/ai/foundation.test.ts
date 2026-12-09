@@ -137,9 +137,15 @@ describe("askJson / streamText (spec 08 Structured output, Streaming, Logging)",
           schema: json.schema,
           maxTokens: undefined,
           effort: undefined,
+          check: expect.any(Function),
         },
       },
     ]);
+    // `check` is the Zod schema, for providers that retry bad output (spec 11 FR-11.3).
+    const call = fake.calls[0]!;
+    const check = call.method === "json" ? call.opts.check! : () => "not json";
+    expect(check({ ok: true })).toBeUndefined();
+    expect(check({ ok: "yes" })).toMatch(/ok/);
     const rows = await testDb.aiRequest.findMany({ where: { userId: user.id } });
     expect(rows).toMatchObject([
       {

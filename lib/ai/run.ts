@@ -58,6 +58,10 @@ export async function askJson<T>(ai: AiProvider, input: AskJsonInput<T>): Promis
       schema: input.schema,
       maxTokens: input.maxTokens,
       effort: input.effort,
+      check: (data) => {
+        const result = input.parse.safeParse(data);
+        return result.success ? undefined : result.error.message;
+      },
     });
   } catch (error) {
     if (error instanceof AiOutputError && error.usage) {

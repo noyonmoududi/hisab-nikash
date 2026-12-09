@@ -51,6 +51,11 @@ export type JsonRequest = CallOptions & {
   /** JSON Schema of the answer; the caller still validates with Zod (BR-8.1). */
   schema: JsonSchema;
   name: string;
+  /**
+   * The caller's own validation of parsed JSON: a problem message, or `undefined` when usable.
+   * Providers that retry bad output (Ollama, spec 11 FR-11.3) append the message to the retry.
+   */
+  check?: (data: unknown) => string | undefined;
 };
 
 export type StreamRequest = CallOptions & {
