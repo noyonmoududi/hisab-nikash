@@ -118,6 +118,23 @@ Do not touch other features.
   - Read: spec 08 (Chat assistant)
   - Done when: AT-8.5, AT-8.6 pass
 
+## Phase 7b: Local AI with Ollama (added; keeps Phase 7 as is)
+
+Phase 7 is done on the Claude API. Phase 7b adds a local Ollama model without changing features: T7.5 is a refactor with no behaviour change, T7.6 adds the Ollama adapter, T7.7 checks accuracy. Follow "Migrating an existing Phase 7 implementation" in spec 11. Rollback at any time with `AI_PROVIDER=anthropic`.
+
+- [x] **T7.5 AI provider interface**
+  - Read: `docs/specs/11-local-ai-ollama.md` (Architecture), `docs/specs/08-ai.md`
+  - Build: `lib/ai/{provider.ts, index.ts, anthropic.ts, fake.ts}`; move the existing Claude calls into `anthropic.ts`; the four AI route handlers call `getProvider()`; AI tests use the fake provider
+  - Done when: AT-11.1 passes, all Phase 7 tests still pass, the app behaves the same with `AI_PROVIDER=anthropic`, and no file outside `lib/ai/anthropic.ts` imports `@anthropic-ai/sdk`
+- [ ] **T7.6 Ollama adapter**
+  - Read: spec 11 (Configuration, Ollama adapter requirements, Business rules)
+  - Build: `lib/ai/ollama.ts` (json with `format`, streaming NDJSON, tool loop), env validation (BR-11.2), health check (FR-11.8), optional fallback (FR-11.9), Settings line (FR-11.10)
+  - Done when: AT-11.2 – AT-11.8 pass with a mocked Ollama server, and the app works against Ollama on the LAN PC (`OLLAMA_ALLOW_LAN=true`)
+- [ ] **T7.7 Local model evaluation**
+  - Read: spec 11 (Quality evaluation)
+  - Build: `tests/ai-eval/quick-add.cases.json` (30+ phrases), `pnpm ai:eval`, `docs/ai-eval.md` with results per model tag
+  - Done when: a model meets the accuracy targets and its tag is recorded in `.env.example`
+
 ## Phase 8: Data and release
 
 - [ ] **T8.1 Backup, restore, delete all**

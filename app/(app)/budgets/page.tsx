@@ -18,7 +18,7 @@ import {
   resolveMonth,
 } from "@/features/budgets/queries";
 import { getSettings, moneySettingsOf } from "@/features/settings/queries";
-import { aiEnabled } from "@/lib/ai/client";
+import { aiEnabled } from "@/lib/ai";
 import { requireUser } from "@/lib/auth/require-user";
 import {
   budgetStatus,

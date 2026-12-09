@@ -8,8 +8,9 @@ import {
 } from "@/features/ai/budget-suggestions";
 import { budgetSuggestionContext } from "@/features/ai/queries";
 import { ALL_SPENDING } from "@/features/budgets/options";
-import { aiEnabled, aiModels, askJson } from "@/lib/ai/client";
+import { aiEnabled, getProvider } from "@/lib/ai";
 import { aiErrorResponse } from "@/lib/ai/errors";
+import { askJson } from "@/lib/ai/run";
 import { requireUser } from "@/lib/auth/require-user";
 import { todayInDhaka } from "@/lib/domain/dates";
 
@@ -35,12 +36,13 @@ export async function POST() {
       );
     }
 
-    const raw = await askJson({
+    const raw = await askJson(getProvider(), {
       userId: user.id,
       feature: "budget-suggestions",
-      model: aiModels().main,
+      tier: "main",
       system: suggestionsSystem(today, ctx.aiLang),
-      messages: [{ role: "user", content: suggestionsMessage(ctx) }],
+      user: suggestionsMessage(ctx),
+      name: "suggest_budgets",
       schema: suggestBudgetsSchema([
         ...new Set([ALL_SPENDING, ...ctx.categories.map((c) => c.name)]),
       ]),

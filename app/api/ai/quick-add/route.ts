@@ -7,13 +7,14 @@ import {
 } from "@/features/ai/quick-add";
 import { quickAddSystem } from "@/features/ai/quick-add-prompt";
 import { quickAddContext } from "@/features/ai/queries";
-import { aiEnabled, aiModels, askJson } from "@/lib/ai/client";
+import { aiEnabled, getProvider } from "@/lib/ai";
 import { aiErrorResponse } from "@/lib/ai/errors";
+import { askJson } from "@/lib/ai/run";
 import { requireUser } from "@/lib/auth/require-user";
 import { todayInDhaka } from "@/lib/domain/dates";
 
 // Spec 08 FR-8.1–FR-8.5; task T7.2. `POST /api/ai/quick-add` with `{ text }` → the model reads
-// the note (structured output `record_entries`, fast model), the server normalises it onto the
+// the note (structured output `record_entries`, fast tier), the server normalises it onto the
 // user's own lists and answers `{ entries, skippedIncome }`. Nothing is written here: the user
 // confirms in the dialog and `applyQuickAddEntries` writes (BR-8.2).
 
@@ -40,12 +41,13 @@ export async function POST(request: Request) {
   try {
     const today = todayInDhaka();
     const ctx = await quickAddContext(user.id, today);
-    const raw = await askJson({
+    const raw = await askJson(getProvider(), {
       userId: user.id,
       feature: "quick-add",
-      model: aiModels().fast,
+      tier: "fast",
       system: quickAddSystem(today, ctx),
-      messages: [{ role: "user", content: input.data.text }],
+      user: input.data.text,
+      name: "record_entries",
       schema: RECORD_ENTRIES_SCHEMA,
       parse: recordEntries,
       maxTokens: 2048,

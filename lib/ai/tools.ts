@@ -1,6 +1,5 @@
 import "server-only";
 
-import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
 import { monthlySpendByCategory, optionNames } from "@/features/ai/queries";
@@ -11,6 +10,7 @@ import { addMonths, monthBounds } from "@/lib/domain/budget";
 import { debtInfo } from "@/lib/domain/debt";
 import { round2 } from "@/lib/domain/money";
 
+import type { ToolDef, ToolResult } from "./provider";
 import { getAiSnapshot } from "./snapshot";
 
 // Spec 08 Chat assistant tools. BR-8.2: every tool is read-only. The model never sees or passes
@@ -41,18 +41,18 @@ const toolInputs = {
 
 export type AiToolName = keyof typeof toolInputs;
 
-/** Tool definitions sent to the model (`tools`), in a fixed order so the prompt cache holds. */
-export const AI_TOOLS: Anthropic.Tool[] = [
+/** Tool definitions sent to the model, in a fixed order so the prompt cache holds. */
+export const AI_TOOLS: Omit<ToolDef, "run">[] = [
   {
     name: "get_overview",
     description:
       "Snapshot of the user's money today: this and last month's spending by category, budgets with what is spent, savings goals, and open debts with remaining and overdue.",
-    input_schema: { type: "object", properties: {}, additionalProperties: false },
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "search_transactions",
     description: `Search the user's history, newest first. Returns the count and totals of all matches and up to \`limit\` rows (default 20, max ${SEARCH_LIMIT_MAX}). Kinds: expense, lent, lent_back (received back), borrowed, repaid, loan_in (loan received), emi (loan payment), saved, withdrawn. Only "expense" is spending.`,
-    input_schema: {
+    inputSchema: {
       type: "object",
       properties: {
         from: { type: "string", description: "First day, YYYY-MM-DD" },
@@ -69,7 +69,7 @@ export const AI_TOOLS: Anthropic.Tool[] = [
   {
     name: "monthly_totals",
     description: `Spending per month (expenses plus loan interest) with a per-category split, for the last \`months\` months including this one (default 6, max ${MONTHS_MAX}).`,
-    input_schema: {
+    inputSchema: {
       type: "object",
       properties: { months: { type: "integer", minimum: 1, maximum: MONTHS_MAX } },
       additionalProperties: false,
@@ -79,11 +79,11 @@ export const AI_TOOLS: Anthropic.Tool[] = [
     name: "list_debts",
     description:
       "Every lent, borrowed and loan record with its terms, EMI, paid, remaining, settled and overdue flags, and its payments.",
-    input_schema: { type: "object", properties: {}, additionalProperties: false },
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
 ];
 
-export type AiToolResult = { content: string; isError: boolean };
+export type AiToolResult = ToolResult;
 
 const ok = (value: unknown): AiToolResult => ({ content: JSON.stringify(value), isError: false });
 const fail = (message: string): AiToolResult => ({ content: message, isError: true });
@@ -237,4 +237,12 @@ export async function runAiTool(
     case "list_debts":
       return debtsList(userId, today);
   }
+}
+
+/** The tools for one chat turn, each bound to the session user (`userId` from `requireUser()`). */
+export function aiTools(userId: string, today: string): ToolDef[] {
+  return AI_TOOLS.map((tool) => ({
+    ...tool,
+    run: (input: unknown) => runAiTool(userId, today, tool.name, input),
+  }));
 }

@@ -1,27 +1,28 @@
 import type Anthropic from "@anthropic-ai/sdk";
 
-import type { AiClient } from "@/lib/ai/client";
+import type { AnthropicClient } from "@/lib/ai/anthropic";
 
-// Spec 08 Acceptance tests: "AI is mocked in tests by injecting a fake Anthropic client returning
-// fixed tool inputs or text". Install with `setAiClientForTests(fake.client)`. Each call to
-// `messages.create` or `messages.stream` takes the next scripted reply and records its params.
+// A fake Anthropic SDK client for the Claude adapter's own tests (lib/ai/anthropic.ts). Feature
+// tests use the fake provider (lib/ai/fake.ts) instead (spec 11 AT-11.1). Install with
+// `setAnthropicClientForTests(fake.client)`. Each call to `messages.create` or
+// `messages.stream` takes the next scripted reply and records its params.
 
-export type FakeReply =
+export type FakeSdkReply =
   | { json: unknown } // structured output: the JSON text of the reply
   | { text: string; stopReason?: Anthropic.StopReason }
   | { toolUse: { name: string; input: unknown }[] }
   | { error: unknown }; // thrown by the call (e.g. an SDK RateLimitError)
 
-export const FAKE_USAGE = { input_tokens: 120, output_tokens: 30 } as const;
+export const FAKE_SDK_USAGE = { input_tokens: 120, output_tokens: 30 } as const;
 
-export type FakeAi = {
-  client: AiClient;
+export type FakeAnthropic = {
+  client: AnthropicClient;
   /** Params of every call, in order. */
   calls: { method: "create" | "stream"; params: Anthropic.MessageCreateParams }[];
 };
 
 function toMessage(
-  reply: Exclude<FakeReply, { error: unknown }>,
+  reply: Exclude<FakeSdkReply, { error: unknown }>,
   model: string,
 ): Anthropic.Message {
   let content: Anthropic.ContentBlock[];
@@ -50,7 +51,7 @@ function toMessage(
     content,
     stop_reason: stopReason,
     stop_sequence: null,
-    usage: { ...FAKE_USAGE },
+    usage: { ...FAKE_SDK_USAGE },
   } as unknown as Anthropic.Message;
 }
 
@@ -71,9 +72,9 @@ function* eventsOf(message: Anthropic.Message): Generator<Anthropic.MessageStrea
   }
 }
 
-export function fakeAiClient(script: FakeReply[]): FakeAi {
+export function fakeAnthropicClient(script: FakeSdkReply[]): FakeAnthropic {
   const queue = [...script];
-  const calls: FakeAi["calls"] = [];
+  const calls: FakeAnthropic["calls"] = [];
 
   function next(method: "create" | "stream", params: Anthropic.MessageCreateParams) {
     calls.push({ method, params });
@@ -103,5 +104,5 @@ export function fakeAiClient(script: FakeReply[]): FakeAi {
     },
   };
 
-  return { client: { messages } as unknown as AiClient, calls };
+  return { client: { messages } as unknown as AnthropicClient, calls };
 }

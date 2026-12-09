@@ -1,30 +1,31 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, test } from "vitest";
 import { z } from "zod";
 
-import { askJson, setAiClientForTests, streamText } from "@/lib/ai/client";
 import {
   AI_MESSAGES,
+  AiBusyError,
   AiOutputError,
   AiQuotaError,
   aiErrorResponse,
   aiFailure,
 } from "@/lib/ai/errors";
-import { systemBlocks } from "@/lib/ai/prompts";
+import { FAKE_USAGE, fakeProvider as fake } from "@/lib/ai/fake";
+import { systemPrompt } from "@/lib/ai/prompts";
 import { DEFAULT_AI_DAILY_LIMIT, QUOTA_WINDOW_MS, assertAiQuota } from "@/lib/ai/quota";
-
-import { FAKE_USAGE, fakeAiClient } from "../../helpers/fake-ai";
+import { askJson, streamText } from "@/lib/ai/run";
 import { testDb } from "../../helpers/db";
 import { seedUser } from "../helpers";
 
-// Spec 08 Shared setup + BR-8.4; task T7.1. AT-8.4: the 51st request in 24 h gets a 429.
+// Spec 08 Shared setup + BR-8.4; task T7.1, moved behind the provider interface in T7.5
+// (lib/ai/run.ts with the fake provider). AT-8.4: the 51st request in 24 h gets a 429.
 
 const json = {
   userId: "",
   feature: "quick-add" as const,
-  model: "claude-haiku-5-5",
-  system: systemBlocks("Test rules."),
-  messages: [{ role: "user" as const, content: "lunch 250" }],
+  tier: "fast" as const,
+  system: systemPrompt("Test rules."),
+  user: "lunch 250",
+  name: "test_output",
   schema: {
     type: "object",
     properties: { ok: { type: "boolean" } },
@@ -51,8 +52,13 @@ async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
   return new Response(stream).text();
 }
 
+const stream = {
+  ...json,
+  feature: "insights" as const,
+  messages: [{ role: "user" as const, content: "hi" }],
+};
+
 afterEach(() => {
-  setAiClientForTests(null);
   delete process.env.AI_DAILY_LIMIT;
 });
 
@@ -60,10 +66,9 @@ describe("AI quota (spec 08 Rate limit, NFR-6)", () => {
   test("AT-8.4 50 AI requests today, the 51st gets 429 + the quota message", async () => {
     const user = await seedUser();
     await logRequests(user.id, 50);
-    const fake = fakeAiClient([{ json: { ok: true } }]);
-    setAiClientForTests(fake.client);
+    fake.script({ json: { ok: true } });
 
-    const error = await askJson({ ...json, userId: user.id }).catch((e: unknown) => e);
+    const error = await askJson(fake, { ...json, userId: user.id }).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(AiQuotaError);
     const response = aiErrorResponse(error);
@@ -78,12 +83,11 @@ describe("AI quota (spec 08 Rate limit, NFR-6)", () => {
   test("AT-8.4 streamed features get the 429 before the stream starts", async () => {
     const user = await seedUser();
     await logRequests(user.id, 50);
-    const fake = fakeAiClient([{ text: "hi" }]);
-    setAiClientForTests(fake.client);
+    fake.script({ text: "hi" });
 
-    await expect(
-      streamText({ ...json, feature: "insights", userId: user.id }),
-    ).rejects.toBeInstanceOf(AiQuotaError);
+    await expect(streamText(fake, { ...stream, userId: user.id })).rejects.toBeInstanceOf(
+      AiQuotaError,
+    );
     expect(fake.calls).toHaveLength(0);
   });
 
@@ -97,8 +101,8 @@ describe("AI quota (spec 08 Rate limit, NFR-6)", () => {
 
     await expect(assertAiQuota(user.id, now)).resolves.toBeUndefined();
 
-    setAiClientForTests(fakeAiClient([{ json: { ok: true } }]).client);
-    await expect(askJson({ ...json, userId: user.id })).resolves.toEqual({ ok: true });
+    fake.script({ json: { ok: true } });
+    await expect(askJson(fake, { ...json, userId: user.id })).resolves.toEqual({ ok: true });
     // That was request 50: the next one is refused.
     await expect(assertAiQuota(user.id)).rejects.toBeInstanceOf(AiQuotaError);
     await expect(assertAiQuota(other.id)).rejects.toBeInstanceOf(AiQuotaError);
@@ -116,53 +120,65 @@ describe("AI quota (spec 08 Rate limit, NFR-6)", () => {
 });
 
 describe("askJson / streamText (spec 08 Structured output, Streaming, Logging)", () => {
-  test("sends a JSON-schema output format and the cached system prompt, logs usage", async () => {
+  test("passes the request to the provider and logs its usage", async () => {
     const user = await seedUser();
-    const fake = fakeAiClient([{ json: { ok: true } }]);
-    setAiClientForTests(fake.client);
+    fake.script({ json: { ok: true } });
 
-    await expect(askJson({ ...json, userId: user.id })).resolves.toEqual({ ok: true });
+    await expect(askJson(fake, { ...json, userId: user.id })).resolves.toEqual({ ok: true });
 
-    const params = fake.calls[0]!.params;
-    expect(params.output_config?.format).toEqual({ type: "json_schema", schema: json.schema });
-    expect(params.tool_choice).toBeUndefined(); // no forced tool call
-    expect(params.system).toEqual([
-      { type: "text", text: "Test rules.", cache_control: { type: "ephemeral" } },
+    expect(fake.calls).toEqual([
+      {
+        method: "json",
+        opts: {
+          tier: "fast",
+          system: { cached: "Test rules." },
+          user: "lunch 250",
+          name: "test_output",
+          schema: json.schema,
+          maxTokens: undefined,
+          effort: undefined,
+        },
+      },
     ]);
     const rows = await testDb.aiRequest.findMany({ where: { userId: user.id } });
     expect(rows).toMatchObject([
       {
         feature: "quick-add",
-        model: "claude-haiku-5-5",
-        inputTokens: FAKE_USAGE.input_tokens,
-        outputTokens: FAKE_USAGE.output_tokens,
+        model: "fake-fast",
+        inputTokens: FAKE_USAGE.inputTokens,
+        outputTokens: FAKE_USAGE.outputTokens,
       },
     ]);
   });
 
-  test("BR-8.1 output that fails the Zod schema is rejected, and still counted", async () => {
+  test("BR-8.1 output that fails the Zod schema or isn't JSON is rejected, and still counted", async () => {
     const user = await seedUser();
-    setAiClientForTests(
-      fakeAiClient([
-        { json: { ok: "yes" } },
-        { text: "not json" },
-        { text: "{", stopReason: "max_tokens" },
-      ]).client,
-    );
+    fake.script({ json: { ok: "yes" } }, { text: "not json" });
 
-    for (let i = 0; i < 3; i++) {
-      await expect(askJson({ ...json, userId: user.id })).rejects.toBeInstanceOf(AiOutputError);
+    for (let i = 0; i < 2; i++) {
+      await expect(askJson(fake, { ...json, userId: user.id })).rejects.toBeInstanceOf(
+        AiOutputError,
+      );
     }
-    expect(await testDb.aiRequest.count({ where: { userId: user.id } })).toBe(3);
+    expect(await testDb.aiRequest.count({ where: { userId: user.id } })).toBe(2);
+  });
+
+  test("a failed call (no answer) is not counted", async () => {
+    const user = await seedUser();
+    fake.script({ error: new AiBusyError() });
+
+    await expect(askJson(fake, { ...json, userId: user.id })).rejects.toBeInstanceOf(AiBusyError);
+    expect(await testDb.aiRequest.count({ where: { userId: user.id } })).toBe(0);
   });
 
   test("streams the text and logs one request when it ends", async () => {
     const user = await seedUser();
-    setAiClientForTests(fakeAiClient([{ text: "**Food** is up 20% — ৳1,250 so far." }]).client);
+    fake.script({ text: "**Food** is up 20% — ৳1,250 so far." });
 
-    const stream = await streamText({ ...json, feature: "insights", userId: user.id });
+    const body = await streamText(fake, { ...stream, userId: user.id });
 
-    expect(await readAll(stream)).toBe("**Food** is up 20% — ৳1,250 so far.");
+    expect(await readAll(body)).toBe("**Food** is up 20% — ৳1,250 so far.");
+    expect(fake.calls[0]).toMatchObject({ method: "stream", opts: { tier: "fast" } });
     expect(await testDb.aiRequest.count({ where: { userId: user.id, feature: "insights" } })).toBe(
       1,
     );
@@ -170,12 +186,8 @@ describe("askJson / streamText (spec 08 Structured output, Streaming, Logging)",
 });
 
 describe("BR-8.4 error messages", () => {
-  const headers = new Headers();
-  test("Anthropic 429 and overload → wait a minute; anything else → didn't go through", () => {
-    const rateLimited = new Anthropic.RateLimitError(429, undefined, "rate limited", headers);
-    const overloaded = new Anthropic.OverloadedError(529, undefined, "overloaded", headers);
-    expect(aiFailure(rateLimited)).toEqual({ status: 503, message: AI_MESSAGES.busy });
-    expect(aiFailure(overloaded)).toEqual({ status: 503, message: AI_MESSAGES.busy });
+  test("provider busy → wait a minute; anything else → didn't go through", () => {
+    expect(aiFailure(new AiBusyError())).toEqual({ status: 503, message: AI_MESSAGES.busy });
     expect(aiFailure(new AiOutputError("bad"))).toEqual({
       status: 502,
       message: AI_MESSAGES.failed,

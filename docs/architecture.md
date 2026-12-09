@@ -47,12 +47,12 @@ Next.js on Vercel (server)
 | Framework | Next.js App Router, Server Components, Server Actions, Route Handlers | Next.js 15, React 19 |
 | Language | TypeScript `strict: true` | 5.x |
 | UI | Tailwind CSS + shadcn/ui (Radix), lucide-react, Sonner, next-themes | Tailwind 4 |
-| Charts | shadcn `Chart` components (Recharts) | Recharts 3.x |
+| Charts | shadcn `Chart` components (Recharts) | Recharts 2.x |
 | Forms & validation | react-hook-form + Zod; same schemas on the server | Zod 3.x |
 | Database | PostgreSQL on Neon (branches per environment) | 16 |
 | ORM | Prisma Client + Prisma Migrate | 6.x |
 | Auth | Firebase Authentication + Firebase Admin (session cookies) | firebase 11, firebase-admin 13 |
-| AI | Claude API via `@anthropic-ai/sdk`, server-side only | latest |
+| AI | Provider interface: Claude API via `@anthropic-ai/sdk` (default) or local Ollama via `ollama` npm client (spec 11); server-side only | latest |
 | Testing | Vitest, Playwright, Firebase Auth Emulator, Neon `test` branch | — |
 | Tooling | pnpm, ESLint, Prettier, GitHub Actions | — |
 
@@ -102,7 +102,7 @@ hisabnikash/
 │  ├─ auth/                             # firebase client, firebase-admin, requireUser()
 │  ├─ db.ts                             # Prisma singleton
 │  ├─ domain/                           # emi(), debtInfo(), pace(), formatMoney() … pure
-│  └─ ai/                               # Anthropic client, prompts, tools, quota
+│  └─ ai/                               # provider.ts, anthropic.ts, ollama.ts, fake.ts, prompts, tools, quota
 ├─ prisma/schema.prisma, prisma/migrations/, prisma/seed.ts
 ├─ middleware.ts
 └─ tests/unit, tests/e2e
@@ -151,7 +151,6 @@ The schema is `prisma/schema.prisma` (validated). Key points:
 - `Expense.categoryId`, every `methodId` and `Debt.personId` are `onDelete: Restrict`; delete flows reassign first (spec 09).
 - `GoalEntry.amount` is signed (+ deposit, − withdrawal); `isOpening` marks money saved before tracking.
 - `Debt.countsInTotals = false` marks debts from before tracking.
-- `BudgetOverride` holds a one-month limit (`month` = `YYYY-MM`) for a `Budget`, unique per budget and month, cascading with the budget (spec 03 FR-3.8).
 - `LedgerEntry` is a SQL view (`docs/sql/ledger_entry_view.sql`) that unions expenses, debt openings, debt payments and goal entries into one history. It powers history, filters, pagination, CSV and AI search.
 
 **Entry kinds (LedgerEntry.kind)**
@@ -174,7 +173,7 @@ The schema is `prisma/schema.prisma` (validated). Key points:
 | --- | --- | --- |
 | Auth | — | `POST /api/auth/session`, `DELETE /api/auth/session` |
 | Expenses | `createExpense`, `updateExpense`, `deleteExpense` | `GET /api/export/csv` |
-| Budgets | `upsertBudget`, `deleteBudget`, `setBudgetOverride`, `clearBudgetOverride`, `applyBudgetSuggestions` | — |
+| Budgets | `upsertBudget`, `deleteBudget`, `applyBudgetSuggestions` | — |
 | Savings | `createGoal`, `updateGoal`, `deleteGoal`, `addGoalEntry`, `updateGoalEntry`, `deleteGoalEntry` | — |
 | Debts | `createDebt`, `updateDebt`, `deleteDebt`, `addPayment`, `updatePayment`, `deletePayment` | — |
 | Settings | `updateSettings`, `createCategory`, `renameCategory`, `recolorCategory`, `deleteCategory`, `createMethod`, `renameMethod`, `deleteMethod`, `createPerson`, `renamePerson`, `deletePerson`, `loadExampleData`, `removeExampleData`, `deleteAllData` | `GET /api/export/backup`, `POST /api/import/backup` |
@@ -232,6 +231,7 @@ export type ActionResult<T = void> =
 | ADR-8 | Spending only | Product decision | No balance metrics |
 | ADR-9 | "Not counted" flags | Track pre-existing debts/savings | Two concepts to explain |
 | ADR-10 | Filters in URL | Shareable, server-rendered | More plumbing |
+| ADR-11 | AI behind a provider interface (Claude API or local Ollama) | Run AI locally for privacy and zero cost in development; swap without touching features | Local models are slower and weaker at Banglish; needs an evaluation set and the confirm step |
 
 ## Feature specs (build order)
 
@@ -247,3 +247,4 @@ export type ActionResult<T = void> =
 | 08 | `specs/08-ai.md` | 02–05 |
 | 09 | `specs/09-settings.md` | 02–05 |
 | 10 | `specs/10-persistence.md` | 01 |
+| 11 | `specs/11-local-ai-ollama.md` | 08 |

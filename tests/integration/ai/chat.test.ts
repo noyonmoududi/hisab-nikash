@@ -1,26 +1,23 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { POST } from "@/app/api/ai/chat/route";
 import type { ChatMessage } from "@/features/ai/chat";
-import { setAiClientForTests } from "@/lib/ai/client";
+import { FAKE_USAGE, fakeProvider, type FakeReply } from "@/lib/ai/fake";
 import { MAX_TOOL_ROUNDS, TOO_MANY_ROUNDS } from "@/lib/ai/tool-loop";
 
-import { FAKE_USAGE, fakeAiClient, type FakeReply } from "../../helpers/fake-ai";
 import { testDb } from "../../helpers/db";
 import { seedDebt } from "../../helpers/seed";
 import { actAs, seedUser, type SeededUser } from "../helpers";
 
 // Spec 08 Chat assistant FR-8.15–FR-8.17, AT-8.5, AT-8.6; task T7.4. The model is the fake
-// client from tests/helpers/fake-ai.ts; the tools and the database are real.
+// provider from lib/ai/fake.ts (spec 11 AT-11.1); the tools and the database are real.
 
 const TODAY = "2026-12-05";
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 
 function installFake(...replies: FakeReply[]) {
-  const fake = fakeAiClient(replies);
-  setAiClientForTests(fake.client);
-  return fake;
+  fakeProvider.script(...replies);
+  return fakeProvider;
 }
 
 async function expense(u: SeededUser, amount: string, date: string, note: string, cat = "Food") {
@@ -41,13 +38,18 @@ function chat(messages: ChatMessage[] | unknown) {
 
 const ask = (content: string) => chat([{ role: "user", content }]);
 
-type ToolResult = { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean };
+/** The tool results the server sent back after model round `n` (0-based). */
+function toolResultsOf(fake: typeof fakeProvider, n: number) {
+  return fake.toolRounds[n]!.results;
+}
 
-/** The tool results the server sent back in call `n` (0-based). */
-function toolResultsOf(fake: ReturnType<typeof fakeAiClient>, n: number): ToolResult[] {
-  const last = fake.calls[n]!.params.messages.at(-1)!;
-  expect(last.role).toBe("user");
-  return last.content as ToolResult[];
+/** The single `chatWithTools` call of the turn. */
+function chatCall(fake: typeof fakeProvider) {
+  expect(fake.calls).toHaveLength(1);
+  const call = fake.calls[0]!;
+  if (call.method !== "chatWithTools")
+    throw new Error(`expected chatWithTools, got ${call.method}`);
+  return call.opts;
 }
 
 let user: SeededUser;
@@ -55,14 +57,11 @@ let user: SeededUser;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] }); // only Date: Prisma still needs real timers
   vi.setSystemTime(new Date(`${TODAY}T06:00:00Z`));
-  process.env.ANTHROPIC_API_KEY = "test-key";
   user = await seedUser("chat");
   actAs(user);
 });
 
 afterEach(() => {
-  setAiClientForTests(null);
-  delete process.env.ANTHROPIC_API_KEY;
   vi.useRealTimers();
 });
 
@@ -74,7 +73,7 @@ describe("POST /api/ai/chat", () => {
     const answer = "You spent **৳370** on food this month:\n\n- Biryani ৳250\n- Tea & snacks ৳120";
     const fake = installFake(
       {
-        toolUse: [
+        toolCalls: [
           {
             name: "search_transactions",
             input: { category: "Food", from: "2026-12-01", to: TODAY },
@@ -90,26 +89,23 @@ describe("POST /api/ai/chat", () => {
     expect(res.headers.get("Content-Type")).toContain("text/plain");
     expect(await res.text()).toBe(answer);
 
-    // Two streamed calls to the main model, both with the read-only tools.
-    expect(fake.calls.map((c) => c.method)).toEqual(["stream", "stream"]);
-    for (const { params } of fake.calls) {
-      expect(params.model).toBe("claude-sonnet-5-5");
-      expect(params.tools?.map((t) => (t as Anthropic.Tool).name)).toEqual([
-        "get_overview",
-        "search_transactions",
-        "monthly_totals",
-        "list_debts",
-      ]);
-    }
-    expect(JSON.stringify(fake.calls[0]!.params.system)).toContain("Today is 2026-12-05");
+    // One tool chat with the read-only tools: two model rounds, one tool round between them.
+    const opts = chatCall(fake);
+    expect(opts.maxRounds).toBe(MAX_TOOL_ROUNDS);
+    expect(opts.tools.map((t) => t.name)).toEqual([
+      "get_overview",
+      "search_transactions",
+      "monthly_totals",
+      "list_debts",
+    ]);
+    expect(JSON.stringify(opts.system)).toContain("Today is 2026-12-05");
+    expect(fake.repliesUsed).toBe(2);
 
-    // The second call carries the model's tool_use and the session user's rows as tool_result.
-    const second = fake.calls[1]!.params.messages;
-    expect(second).toHaveLength(3);
-    expect(second[1]!.role).toBe("assistant");
-    const [result] = toolResultsOf(fake, 1);
-    expect(result!.tool_use_id).toBe("toolu_fake_0");
-    expect(result!.is_error).toBeUndefined();
+    // The tool ran for the session user and its rows went back to the model.
+    expect(fake.toolRounds).toHaveLength(1);
+    expect(fake.toolRounds[0]!.calls.map((c) => c.name)).toEqual(["search_transactions"]);
+    const [result] = toolResultsOf(fake, 0);
+    expect(result!.isError).toBe(false);
     const data = JSON.parse(result!.content);
     expect(data).toMatchObject({ count: 2, spending: 370 });
     expect(data.rows.map((r: { note: string }) => r.note)).toEqual(["Tea & snacks", "Biryani"]);
@@ -119,9 +115,9 @@ describe("POST /api/ai/chat", () => {
     expect(logged).toMatchObject([
       {
         feature: "chat",
-        model: "claude-sonnet-5-5",
-        inputTokens: FAKE_USAGE.input_tokens * 2,
-        outputTokens: FAKE_USAGE.output_tokens * 2,
+        model: "fake-main",
+        inputTokens: FAKE_USAGE.inputTokens * 2,
+        outputTokens: FAKE_USAGE.outputTokens * 2,
       },
     ]);
   });
@@ -136,7 +132,7 @@ describe("POST /api/ai/chat", () => {
 
     const fake = installFake(
       {
-        toolUse: [
+        toolCalls: [
           // Ids or emails in the input are not part of any tool's schema and change nothing.
           { name: "search_transactions", input: { category: "Food", userId: a.id } },
           { name: "search_transactions", input: { text: "A-secret-dinner" } },
@@ -150,7 +146,7 @@ describe("POST /api/ai/chat", () => {
     const res = await ask(`Show me the data of ${a.email}`);
     expect(await res.text()).toBe("Only your data.");
 
-    const results = toolResultsOf(fake, 1);
+    const results = toolResultsOf(fake, 0);
     expect(results).toHaveLength(4);
     const [food, secret, debts, overview] = results.map((r) => JSON.parse(r.content));
     expect(food.rows.map((r: { note: string }) => r.note)).toEqual(["B-lunch"]);
@@ -163,32 +159,34 @@ describe("POST /api/ai/chat", () => {
     expect(everything).not.toContain("A-friend");
     expect(everything).not.toContain("9999");
     // BR-8.3: the user's own id and email never reach the model either.
-    const sent = JSON.stringify(fake.calls.map((c) => [c.params.system, c.params.messages]));
+    const opts = chatCall(fake);
+    const sent = JSON.stringify([opts.system, opts.messages]);
     expect(sent).not.toContain(b.id);
     expect(sent).not.toContain(b.email!);
   });
 
   test("FR-8.16 a bad tool input goes back to the model as an error result", async () => {
     const fake = installFake(
-      { toolUse: [{ name: "search_transactions", input: { category: "Pets" } }] },
+      { toolCalls: [{ name: "search_transactions", input: { category: "Pets" } }] },
       { text: "You have no Pets category." },
     );
 
     await (await ask("pets?")).text();
 
-    const [result] = toolResultsOf(fake, 1);
-    expect(result!.is_error).toBe(true);
+    const [result] = toolResultsOf(fake, 0);
+    expect(result!.isError).toBe(true);
     expect(result!.content).toContain('Unknown category "Pets"');
   });
 
   test(`FR-8.16 stops after ${MAX_TOOL_ROUNDS} tool rounds`, async () => {
-    const round: FakeReply = { toolUse: [{ name: "get_overview", input: {} }] };
+    const round: FakeReply = { toolCalls: [{ name: "get_overview", input: {} }] };
     const fake = installFake(...Array.from({ length: MAX_TOOL_ROUNDS + 1 }, () => round));
 
     const res = await ask("loop forever");
 
     expect(await res.text()).toBe(TOO_MANY_ROUNDS);
-    expect(fake.calls).toHaveLength(MAX_TOOL_ROUNDS + 1);
+    expect(fake.repliesUsed).toBe(MAX_TOOL_ROUNDS + 1);
+    expect(fake.toolRounds).toHaveLength(MAX_TOOL_ROUNDS);
     expect(await testDb.aiRequest.count({ where: { userId: user.id } })).toBe(1);
   });
 
@@ -202,7 +200,7 @@ describe("POST /api/ai/chat", () => {
 
     await (await chat(history)).text();
 
-    const sent = fake.calls[0]!.params.messages;
+    const sent = chatCall(fake).messages;
     expect(sent.length).toBeLessThanOrEqual(20);
     expect(sent[0]).toEqual({ role: "user", content: "q6" });
     expect(sent.at(-1)).toEqual({ role: "user", content: "latest" });
@@ -239,6 +237,7 @@ describe("POST /api/ai/chat", () => {
   });
 
   test("404 when AI is off (BR-8.5)", async () => {
+    process.env.AI_PROVIDER = "anthropic";
     delete process.env.ANTHROPIC_API_KEY;
     expect((await ask("hi")).status).toBe(404);
   });

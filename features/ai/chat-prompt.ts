@@ -1,8 +1,7 @@
 import "server-only";
 
-import type Anthropic from "@anthropic-ai/sdk";
-
-import { BASE_RULES, languageRule, systemBlocks, todayLine, type AiLang } from "@/lib/ai/prompts";
+import { BASE_RULES, languageRule, systemPrompt, todayLine, type AiLang } from "@/lib/ai/prompts";
+import type { SystemPrompt } from "@/lib/ai/provider";
 
 // Spec 08 Chat assistant FR-8.16; task T7.4. The rules are the cached block; today's date and the
 // language rule follow uncached. BR-8.3: no user id, email or display name in the prompt; the
@@ -25,6 +24,6 @@ How to answer:
 - You can't add, change or delete anything. If the user asks you to record an entry, tell them to type it in the "Add with AI" bar at the top of the page.
 - If a question isn't about the user's money in this app, say briefly that you can only help with their spending, budgets, savings and debts.`;
 
-export function chatSystem(today: string, aiLang: AiLang): Anthropic.TextBlockParam[] {
-  return systemBlocks(CHAT_RULES, [todayLine(today), languageRule(aiLang)].join("\n"));
+export function chatSystem(today: string, aiLang: AiLang): SystemPrompt {
+  return systemPrompt(CHAT_RULES, [todayLine(today), languageRule(aiLang)].join("\n"));
 }

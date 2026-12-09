@@ -1,7 +1,8 @@
 import { insightsMessage, insightsSystem } from "@/features/ai/analysis-prompts";
 import { getSettings } from "@/features/settings/queries";
-import { aiEnabled, aiModels, streamText } from "@/lib/ai/client";
+import { aiEnabled, getProvider } from "@/lib/ai";
 import { aiErrorResponse } from "@/lib/ai/errors";
+import { streamText } from "@/lib/ai/run";
 import { getAiSnapshot } from "@/lib/ai/snapshot";
 import { requireUser } from "@/lib/auth/require-user";
 import { todayInDhaka } from "@/lib/domain/dates";
@@ -20,11 +21,10 @@ export async function POST(request: Request) {
       getAiSnapshot(user.id, today),
       getSettings(user.id),
     ]);
-    const model = aiModels().main;
-    const stream = await streamText({
+    const stream = await streamText(getProvider(), {
       userId: user.id,
       feature: "insights",
-      model,
+      tier: "main",
       system: insightsSystem(snapshot, settings.aiLang),
       messages: [{ role: "user", content: insightsMessage(snapshot) }],
       maxTokens: 2048,

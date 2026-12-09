@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ChatAssistant } from "@/features/ai/components/ChatAssistant";
-import { aiEnabled } from "@/lib/ai/client";
+import { aiEnabled } from "@/lib/ai";
 import { requireUser } from "@/lib/auth/require-user";
 
 export const metadata: Metadata = { title: "AI assistant · HisabNikash" };

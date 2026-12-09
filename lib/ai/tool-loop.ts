@@ -1,133 +1,101 @@
 import "server-only";
 
-import type Anthropic from "@anthropic-ai/sdk";
+import {
+  addUsage,
+  type AiTextStream,
+  type AiUsage,
+  type ToolDef,
+  type ToolResult,
+} from "./provider";
 
-import { getAiClient, STREAM_TIMEOUT_MS } from "./client";
-import { addUsage, assertAiQuota, logAiRequest, type AiUsage } from "./quota";
-import { AI_TOOLS, runAiTool } from "./tools";
-
-// Spec 08 FR-8.16; task T7.4. The chat's server-side tool loop: stream a reply; while it stops
-// with `tool_use`, run the requested read-only tools for the session user (BR-8.2, AT-8.6), send
-// the `tool_result`s back and stream the next reply, up to `MAX_TOOL_ROUNDS` times. Text from
-// every round streams to the client as it arrives. The whole turn is one AiRequest row with the
-// summed usage (spec 08 Rate limit).
+// Shared stream plumbing for every provider adapter (spec 11). `runToolLoop` is the chat's
+// server-side tool loop from spec 08 FR-8.16 / T7.4, written once: stream a reply; while the
+// model asks for tools, run them (each `ToolDef` is already bound to the session user, BR-8.2),
+// hand the results back and stream the next reply, up to `maxRounds` tool rounds. Text of every
+// round streams as it arrives, rounds separated by a blank line. The usage is summed, so the
+// whole turn is one AiRequest row (spec 08 Rate limit).
 
 export const MAX_TOOL_ROUNDS = 5;
 
 /** Appended when the model still wants tools after `MAX_TOOL_ROUNDS` rounds. */
 export const TOO_MANY_ROUNDS = "I couldn't finish looking that up. Try asking a narrower question.";
 
-export type ChatLoopInput = {
-  /** From `requireUser()`; every tool runs for this user only. */
-  userId: string;
-  /** Asia/Dhaka "today" for the tools' month maths. */
-  today: string;
-  model: string;
-  system: Anthropic.TextBlockParam[];
-  messages: Anthropic.MessageParam[];
-  maxTokens?: number;
-  effort?: Anthropic.OutputConfig["effort"];
-  /** Client disconnect or "Stop" (FR-8.17) aborts the current Anthropic stream. */
-  signal?: AbortSignal;
+/**
+ * Wraps a generator as an `AiTextStream`. `track` adds a call's usage; `usage()` resolves with
+ * the total once the generator ends, also when it fails or the reader stops early.
+ */
+export function textStream(
+  model: string,
+  body: (track: (usage: AiUsage) => void) => AsyncGenerator<string>,
+): AiTextStream {
+  let total: AiUsage = { inputTokens: 0, outputTokens: 0, model };
+  let resolve!: (usage: AiUsage) => void;
+  const done = new Promise<AiUsage>((r) => (resolve = r));
+
+  async function* run(): AsyncGenerator<string> {
+    try {
+      yield* body((usage) => {
+        total = addUsage(total, usage);
+      });
+    } finally {
+      resolve(total);
+    }
+  }
+  return Object.assign(run(), { usage: () => done });
+}
+
+export type ToolCall = { id: string; name: string; input: unknown };
+
+/** One model call inside the loop. */
+export type ModelRound = {
+  text: AsyncIterable<string>;
+  /** After `text` is drained: the call's usage and the tools it asks for (none = final answer). */
+  finish(): Promise<{ usage: AiUsage; toolCalls: ToolCall[] }>;
 };
 
-const ZERO_USAGE: AiUsage = { input_tokens: 0, output_tokens: 0 };
+/** What an adapter provides: its own message history in its own format. */
+export type ToolLoopDriver = {
+  /** Starts the next model call on the history so far. */
+  next(): ModelRound;
+  /** Appends the last reply and the results of its tool calls to the history. */
+  addResults(calls: ToolCall[], results: ToolResult[]): void;
+};
 
-/**
- * Checks the quota (so a 429 can still be a normal JSON response), then returns the turn's text
- * as UTF-8 chunks. Tool errors go back to the model as `is_error` results; SDK and database
- * errors error the stream.
- */
-export async function streamChatWithTools(
-  input: ChatLoopInput,
-): Promise<ReadableStream<Uint8Array>> {
-  await assertAiQuota(input.userId);
+async function runTool(tools: ToolDef[], call: ToolCall): Promise<ToolResult> {
+  const tool = tools.find((t) => t.name === call.name);
+  if (!tool) return { content: `Unknown tool "${call.name}"`, isError: true };
+  return tool.run(call.input);
+}
 
-  const client = getAiClient();
-  const encoder = new TextEncoder();
-  const messages = [...input.messages];
-  let current: { abort(): void } | null = null;
-  let cancelled = false;
-
-  return new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let usage = ZERO_USAGE;
-      // One row per chat turn, even a stopped one, so every turn counts against the quota.
-      // Written before the stream ends, so the row exists once the client has the whole answer.
-      const log = () =>
-        logAiRequest(input.userId, "chat", input.model, usage).catch((error) =>
-          console.error("AI usage log failed", error),
-        );
-      const send = (text: string) => {
-        if (!cancelled) controller.enqueue(encoder.encode(text));
-      };
-      try {
-        let needsBreak = false; // a paragraph break between rounds that both wrote text
-        for (let toolRounds = 0; !cancelled; toolRounds++) {
-          const stream = client.messages.stream(
-            {
-              model: input.model,
-              max_tokens: input.maxTokens ?? 4096,
-              system: input.system,
-              messages,
-              tools: AI_TOOLS,
-              ...(input.effort ? { output_config: { effort: input.effort } } : {}),
-            },
-            { timeout: STREAM_TIMEOUT_MS, signal: input.signal },
-          );
-          current = stream;
-
-          let wroteText = false;
-          for await (const event of stream) {
-            if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-              if (needsBreak && !wroteText) send("\n\n");
-              wroteText = true;
-              send(event.delta.text);
-            }
-          }
-          const final = await stream.finalMessage();
-          usage = addUsage(usage, final.usage);
-          if (wroteText) needsBreak = true;
-
-          if (final.stop_reason !== "tool_use") break;
-          if (toolRounds >= MAX_TOOL_ROUNDS) {
-            send(needsBreak ? `\n\n${TOO_MANY_ROUNDS}` : TOO_MANY_ROUNDS);
-            break;
-          }
-
-          const toolUses = final.content.filter(
-            (b): b is Anthropic.ToolUseBlock => b.type === "tool_use",
-          );
-          const results = await Promise.all(
-            toolUses.map((t) => runAiTool(input.userId, input.today, t.name, t.input)),
-          );
-          messages.push({
-            role: "assistant",
-            content: final.content as Anthropic.ContentBlockParam[],
-          });
-          messages.push({
-            role: "user",
-            content: toolUses.map((t, i) => ({
-              type: "tool_result" as const,
-              tool_use_id: t.id,
-              content: results[i]!.content,
-              ...(results[i]!.isError ? { is_error: true } : {}),
-            })),
-          });
-        }
-        await log();
-        if (!cancelled) controller.close();
-      } catch (error) {
-        await log();
-        if (!cancelled) {
-          console.error("AI chat failed", error);
-          controller.error(error);
-        }
+export function runToolLoop(opts: {
+  model: string;
+  tools: ToolDef[];
+  maxRounds: number;
+  driver: ToolLoopDriver;
+  signal?: AbortSignal;
+}): AiTextStream {
+  return textStream(opts.model, async function* (track) {
+    let needsBreak = false; // a paragraph break between rounds that both wrote text
+    for (let toolRounds = 0; !opts.signal?.aborted; toolRounds++) {
+      const round = opts.driver.next();
+      let wroteText = false;
+      for await (const chunk of round.text) {
+        if (!chunk) continue;
+        if (needsBreak && !wroteText) yield "\n\n";
+        wroteText = true;
+        yield chunk;
       }
-    },
-    cancel() {
-      cancelled = true;
-      current?.abort();
-    },
+      const { usage, toolCalls } = await round.finish();
+      track(usage);
+      if (wroteText) needsBreak = true;
+
+      if (toolCalls.length === 0) return;
+      if (toolRounds >= opts.maxRounds) {
+        yield needsBreak ? `\n\n${TOO_MANY_ROUNDS}` : TOO_MANY_ROUNDS;
+        return;
+      }
+      const results = await Promise.all(toolCalls.map((c) => runTool(opts.tools, c)));
+      opts.driver.addResults(toolCalls, results);
+    }
   });
 }

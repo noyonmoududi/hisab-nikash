@@ -13,7 +13,7 @@ import { chartDayLabel, dashboardHeading, topBudgets } from "@/features/dashboar
 import { NewExpenseButton } from "@/features/expenses/components/NewExpenseButton";
 import { getExpenseFormOptions } from "@/features/expenses/queries";
 import { getSettings } from "@/features/settings/queries";
-import { aiEnabled } from "@/lib/ai/client";
+import { aiEnabled } from "@/lib/ai";
 import { requireUser, type SessionUser } from "@/lib/auth/require-user";
 import { monthName } from "@/lib/domain/budget";
 import { todayInDhaka } from "@/lib/domain/dates";

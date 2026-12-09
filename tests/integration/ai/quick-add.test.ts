@@ -1,17 +1,17 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { applyQuickAddEntries } from "@/features/ai/actions";
 import type { QuickAddResponse } from "@/features/ai/quick-add";
 import { POST } from "@/app/api/ai/quick-add/route";
-import { setAiClientForTests } from "@/lib/ai/client";
+import { fakeProvider, type FakeReply } from "@/lib/ai/fake";
 import { todayInDhaka } from "@/lib/domain/dates";
 
-import { fakeAiClient, type FakeReply } from "../../helpers/fake-ai";
 import { testDb } from "../../helpers/db";
 import { seedDebt } from "../../helpers/seed";
 import { actAs, seedUser, type SeededUser } from "../helpers";
 
-// Spec 08 Quick add FR-8.1–FR-8.7; task T7.2. AT-8.1, AT-8.2, AT-8.3 with the fake client.
+// Spec 08 Quick add FR-8.1–FR-8.7; task T7.2. AT-8.1, AT-8.2, AT-8.3 with the fake provider
+// (spec 11 AT-11.1).
 
 const raw = (over: Record<string, unknown>) => ({
   kind: "expense",
@@ -26,9 +26,8 @@ const raw = (over: Record<string, unknown>) => ({
 });
 
 function installFake(...replies: FakeReply[]) {
-  const fake = fakeAiClient(replies);
-  setAiClientForTests(fake.client);
-  return fake;
+  fakeProvider.script(...replies);
+  return fakeProvider;
 }
 
 async function quickAdd(
@@ -58,14 +57,8 @@ async function counts(userId: string) {
 let user: SeededUser;
 
 beforeEach(async () => {
-  process.env.ANTHROPIC_API_KEY = "test-key";
   user = await seedUser("qa");
   actAs(user);
-});
-
-afterEach(() => {
-  setAiClientForTests(null);
-  delete process.env.ANTHROPIC_API_KEY;
 });
 
 describe("POST /api/ai/quick-add + applyQuickAddEntries", () => {
@@ -87,12 +80,13 @@ describe("POST /api/ai/quick-add + applyQuickAddEntries", () => {
     expect(body.entries[1]).toMatchObject({ amount: 60, methodName: "bKash" });
     expect(await counts(user.id)).toMatchObject({ expenses: 0 }); // nothing written yet (BR-8.2)
 
-    // The call: fast model, structured output, the note as the user message, no identity (BR-8.3).
-    const params = fake.calls[0]!.params;
-    expect(params.model).toBe("claude-haiku-5-5");
-    expect(params.output_config?.format?.type).toBe("json_schema");
-    expect(params.messages).toEqual([{ role: "user", content: "lunch 250, rickshaw 60 bkash" }]);
-    const prompt = JSON.stringify(params.system);
+    // The call: fast tier, structured output, the note as the user message, no identity (BR-8.3).
+    const call = fake.calls[0]!;
+    expect(call).toMatchObject({
+      method: "json",
+      opts: { tier: "fast", name: "record_entries", user: "lunch 250, rickshaw 60 bkash" },
+    });
+    const prompt = JSON.stringify(call.opts.system);
     expect(prompt).toContain("Food");
     expect(prompt).toContain("dhar dilam");
     expect(prompt).not.toContain(user.id);
@@ -169,7 +163,7 @@ describe("POST /api/ai/quick-add + applyQuickAddEntries", () => {
     });
 
     const { body } = await quickAdd("rakib 1000 ferot dilo");
-    expect(JSON.stringify(fake.calls[0]!.params.system)).toContain("Rakib (lent)");
+    expect(JSON.stringify(fake.calls[0]!.opts.system)).toContain("Rakib (lent)");
     const applied = await applyQuickAddEntries(body.entries);
 
     expect(applied).toMatchObject({
@@ -322,6 +316,7 @@ describe("POST /api/ai/quick-add errors", () => {
   });
 
   test("BR-8.5 no API key → 404", async () => {
+    process.env.AI_PROVIDER = "anthropic";
     delete process.env.ANTHROPIC_API_KEY;
     expect((await quickAdd("tea 30")).status).toBe(404);
   });

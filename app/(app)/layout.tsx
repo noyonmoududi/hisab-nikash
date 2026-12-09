@@ -2,7 +2,7 @@ import { AppSidebar } from "@/components/shell/AppSidebar";
 import { BottomNav } from "@/components/shell/BottomNav";
 import { MobileTopBar } from "@/components/shell/MobileTopBar";
 import { QuickAddSlot } from "@/components/shell/QuickAddSlot";
-import { aiEnabled as isAiEnabled } from "@/lib/ai/client";
+import { aiEnabled as isAiEnabled } from "@/lib/ai";
 import { requireUser } from "@/lib/auth/require-user";
 import { cn } from "@/lib/utils";
 

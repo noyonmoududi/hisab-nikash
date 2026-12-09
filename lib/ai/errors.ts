@@ -1,9 +1,10 @@
 import "server-only";
 
-import Anthropic from "@anthropic-ai/sdk";
+import type { AiUsage } from "./provider";
 
 // Spec 08 BR-8.4: the three error messages the AI routes return, and how each failure maps to
-// them. No automatic loops: the SDK's own `maxRetries: 2` is the only retry.
+// them. No automatic loops: the provider's own retry (the Claude SDK's `maxRetries: 2`) is the
+// only retry. Adapters turn their SDK's errors into the classes below (spec 11).
 
 export const AI_MESSAGES = {
   quota: "You've used today's AI requests. Try again tomorrow.",
@@ -19,17 +20,31 @@ export class AiQuotaError extends Error {
   }
 }
 
-/** No `ANTHROPIC_API_KEY` (BR-8.5). Routes should not be reachable then, but guard anyway. */
+/** The configured provider isn't usable (BR-8.5). Routes should not be reachable then. */
 export class AiDisabledError extends Error {
-  constructor() {
-    super("AI is not configured");
+  constructor(reason = "AI is not configured") {
+    super(reason);
     this.name = "AiDisabledError";
   }
 }
 
-/** The model answered, but not with something we can use (refusal, cut off, invalid JSON). */
+/** The provider is rate limited or overloaded (Claude API 429 / 529). */
+export class AiBusyError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super("AI provider is busy", options);
+    this.name = "AiBusyError";
+  }
+}
+
+/**
+ * The model answered, but not with something we can use (refusal, cut off, invalid JSON).
+ * `usage` is set when the call itself went through, so it still counts against the quota.
+ */
 export class AiOutputError extends Error {
-  constructor(reason: string) {
+  constructor(
+    reason: string,
+    readonly usage?: AiUsage,
+  ) {
     super(reason);
     this.name = "AiOutputError";
   }
@@ -40,9 +55,7 @@ export type AiFailure = { status: number; message: string };
 /** Maps any error from an AI call to the HTTP status and BR-8.4 message for the client. */
 export function aiFailure(error: unknown): AiFailure {
   if (error instanceof AiQuotaError) return { status: 429, message: AI_MESSAGES.quota };
-  if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.OverloadedError) {
-    return { status: 503, message: AI_MESSAGES.busy };
-  }
+  if (error instanceof AiBusyError) return { status: 503, message: AI_MESSAGES.busy };
   return { status: 502, message: AI_MESSAGES.failed };
 }
 

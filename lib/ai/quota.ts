@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 
 import { AiQuotaError } from "./errors";
+import type { AiUsage } from "./provider";
 
 // Spec 08 Shared setup: Rate limit and Logging. Every AI call checks the quota first and logs
 // one `AiRequest` row with the token usage afterwards (NFR-6).
@@ -34,42 +35,19 @@ export async function assertAiQuota(userId: string, now: Date = new Date()): Pro
   if ((await aiRequestsInWindow(userId, now)) >= aiDailyLimit()) throw new AiQuotaError();
 }
 
-/** The parts of Anthropic's `usage` we log. */
-export type AiUsage = {
-  input_tokens: number;
-  output_tokens: number;
-  cache_creation_input_tokens?: number | null;
-  cache_read_input_tokens?: number | null;
-};
-
-/** Sums the usage of several calls (the chat tool loop logs one row per user request). */
-export function addUsage(a: AiUsage, b: AiUsage): AiUsage {
-  return {
-    input_tokens: a.input_tokens + b.input_tokens,
-    output_tokens: a.output_tokens + b.output_tokens,
-    cache_creation_input_tokens:
-      (a.cache_creation_input_tokens ?? 0) + (b.cache_creation_input_tokens ?? 0),
-    cache_read_input_tokens: (a.cache_read_input_tokens ?? 0) + (b.cache_read_input_tokens ?? 0),
-  };
-}
-
-/** One `AiRequest` row. `inputTokens` includes cache writes and reads, so it is the full prompt. */
+/** One `AiRequest` row. `usage.inputTokens` is the full prompt (cache reads and writes included). */
 export async function logAiRequest(
   userId: string,
   feature: AiFeature,
-  model: string,
   usage: AiUsage,
 ): Promise<void> {
   await prisma.aiRequest.create({
     data: {
       userId,
       feature,
-      model,
-      inputTokens:
-        usage.input_tokens +
-        (usage.cache_creation_input_tokens ?? 0) +
-        (usage.cache_read_input_tokens ?? 0),
-      outputTokens: usage.output_tokens,
+      model: usage.model,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
     },
   });
 }

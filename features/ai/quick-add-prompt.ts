@@ -1,8 +1,7 @@
 import "server-only";
 
-import type Anthropic from "@anthropic-ai/sdk";
-
-import { BASE_RULES, systemBlocks, todayLine } from "@/lib/ai/prompts";
+import { BASE_RULES, systemPrompt, todayLine } from "@/lib/ai/prompts";
+import type { SystemPrompt } from "@/lib/ai/provider";
 
 import type { QuickAddContext } from "./queries";
 
@@ -58,6 +57,6 @@ export function quickAddFacts(today: string, ctx: QuickAddContext): string {
   ].join("\n");
 }
 
-export function quickAddSystem(today: string, ctx: QuickAddContext): Anthropic.TextBlockParam[] {
-  return systemBlocks(QUICK_ADD_RULES, quickAddFacts(today, ctx));
+export function quickAddSystem(today: string, ctx: QuickAddContext): SystemPrompt {
+  return systemPrompt(QUICK_ADD_RULES, quickAddFacts(today, ctx));
 }

@@ -1,10 +1,11 @@
 import "server-only";
 
-import type Anthropic from "@anthropic-ai/sdk";
+import type { SystemPrompt } from "./provider";
 
 // Spec 08 Shared setup: Prompt caching and Language. Each feature's prompt (T7.2–T7.4) is
-// `systemBlocks(<static rules>, <per-request facts>)`: the static part never changes between
-// requests, so it is sent with `cache_control`; dates and the user's data come after it.
+// `systemPrompt(<static rules>, <per-request facts>)`: the static part never changes between
+// requests, so the Claude adapter sends it with `cache_control`; dates and the user's data come
+// after it.
 // BR-8.3: nothing here or in the facts may carry the user's id, email or display name.
 
 export type AiLang = "EN" | "BN";
@@ -35,14 +36,9 @@ export function todayLine(today: string): string {
 }
 
 /**
- * System prompt as content blocks: `cached` gets `cache_control: ephemeral` (spec 08 Prompt
- * caching); `dynamic`, if given, follows it uncached. Prompts shorter than the model's minimum
- * cacheable length are simply not cached, which is harmless.
+ * System prompt for any provider: `cached` is the static rules (cached by the Claude adapter,
+ * spec 08 Prompt caching); `dynamic`, if given, follows it uncached.
  */
-export function systemBlocks(cached: string, dynamic?: string): Anthropic.TextBlockParam[] {
-  const blocks: Anthropic.TextBlockParam[] = [
-    { type: "text", text: cached, cache_control: { type: "ephemeral" } },
-  ];
-  if (dynamic) blocks.push({ type: "text", text: dynamic });
-  return blocks;
+export function systemPrompt(cached: string, dynamic?: string): SystemPrompt {
+  return dynamic ? { cached, dynamic } : { cached };
 }

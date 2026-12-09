@@ -5,9 +5,8 @@ import { POST as suggestPOST } from "@/app/api/ai/budget-suggestions/route";
 import { POST as insightsPOST } from "@/app/api/ai/insights/route";
 import type { BudgetSuggestionsResponse } from "@/features/ai/budget-suggestions";
 import { applyBudgetSuggestions } from "@/features/budgets/actions";
-import { setAiClientForTests } from "@/lib/ai/client";
+import { fakeProvider, type FakeReply } from "@/lib/ai/fake";
 
-import { fakeAiClient, type FakeReply } from "../../helpers/fake-ai";
 import { testDb } from "../../helpers/db";
 import { actAs, seedUser, type SeededUser } from "../helpers";
 
@@ -18,9 +17,8 @@ const NOT_FOUND = { ok: false, message: "Not found" };
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 
 function installFake(...replies: FakeReply[]) {
-  const fake = fakeAiClient(replies);
-  setAiClientForTests(fake.client);
-  return fake;
+  fakeProvider.script(...replies);
+  return fakeProvider;
 }
 
 async function expense(u: SeededUser, amount: string, date: string, category = "Food") {
@@ -57,14 +55,11 @@ let user: SeededUser;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] }); // only Date: Prisma still needs real timers
   vi.setSystemTime(new Date("2026-12-05T06:00:00Z"));
-  process.env.ANTHROPIC_API_KEY = "test-key";
   user = await seedUser("ins");
   actAs(user);
 });
 
 afterEach(() => {
-  setAiClientForTests(null);
-  delete process.env.ANTHROPIC_API_KEY;
   vi.useRealTimers();
 });
 
@@ -81,10 +76,9 @@ describe("POST /api/ai/insights", () => {
     expect(res.headers.get("Content-Type")).toContain("text/plain");
     expect(await res.text()).toBe(text);
 
-    const { method, params } = fake.calls[0]!;
-    expect(method).toBe("stream");
-    expect(params.model).toBe("claude-sonnet-5-5");
-    const sent = JSON.stringify([params.system, params.messages]);
+    const call = fake.calls[0]!;
+    expect(call).toMatchObject({ method: "stream", opts: { tier: "main" } });
+    const sent = JSON.stringify(call.opts);
     expect(sent).toContain("**This week:**");
     expect(sent).toContain("2026-12-05");
     expect(sent).toContain('\\"category\\":\\"Food\\",\\"spent\\":1200');
@@ -102,7 +96,7 @@ describe("POST /api/ai/insights", () => {
 
     await (await insights()).text();
 
-    expect(JSON.stringify(fake.calls[0]!.params.system)).toContain("Reply in Bangla");
+    expect(JSON.stringify(fake.calls[0]!.opts.system)).toContain("Reply in Bangla");
   });
 
   test("BR-8.4 quota used up → 429 JSON with the quota message, no model call", async () => {
@@ -119,6 +113,7 @@ describe("POST /api/ai/insights", () => {
   });
 
   test("BR-8.5 no API key → 404", async () => {
+    process.env.AI_PROVIDER = "anthropic";
     delete process.env.ANTHROPIC_API_KEY;
     expect((await insights()).status).toBe(404);
   });
@@ -181,19 +176,17 @@ describe("POST /api/ai/budget-suggestions", () => {
       },
     ]);
 
-    const { method, params } = fake.calls[0]!;
-    expect(method).toBe("create");
-    expect(params.model).toBe("claude-sonnet-5-5");
-    const sent = JSON.stringify(params.messages);
+    const call = fake.calls[0]!;
+    expect(call).toMatchObject({ method: "json", opts: { tier: "main", name: "suggest_budgets" } });
+    if (call.method !== "json") throw new Error("expected a json call");
+    const sent = JSON.stringify(call.opts.user);
     expect(sent).toContain("2026-09");
     expect(sent).toContain("2026-11");
     expect(sent).toContain("7400");
     expect(sent).not.toContain("99999");
     expect(sent).not.toContain("55555");
     expect(sent).not.toContain(user.id);
-    const format = (params as unknown as { output_config: { format: { schema: unknown } } })
-      .output_config.format.schema;
-    expect(JSON.stringify(format)).toContain('"enum":["All spending","Food"');
+    expect(JSON.stringify(call.opts.schema)).toContain('"enum":["All spending","Food"');
     expect(
       await testDb.aiRequest.count({ where: { userId: user.id, feature: "budget-suggestions" } }),
     ).toBe(1);

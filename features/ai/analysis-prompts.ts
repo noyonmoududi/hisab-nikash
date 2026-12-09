@@ -1,8 +1,7 @@
 import "server-only";
 
-import type Anthropic from "@anthropic-ai/sdk";
-
-import { BASE_RULES, languageRule, systemBlocks, todayLine, type AiLang } from "@/lib/ai/prompts";
+import { BASE_RULES, languageRule, systemPrompt, todayLine, type AiLang } from "@/lib/ai/prompts";
+import type { SystemPrompt } from "@/lib/ai/provider";
 import type { AiSnapshot } from "@/lib/ai/snapshot";
 
 import type { BudgetSuggestionContext } from "./queries";
@@ -27,8 +26,8 @@ Then one final line that starts with "**This week:**" and gives one concrete, sp
 
 Use real numbers from the data. Use **bold** sparingly. No headings, no preamble, no closing remarks, no tables, no links.`;
 
-export function insightsSystem(snapshot: AiSnapshot, aiLang: AiLang): Anthropic.TextBlockParam[] {
-  return systemBlocks(INSIGHTS_RULES, [todayLine(snapshot.today), languageRule(aiLang)].join("\n"));
+export function insightsSystem(snapshot: AiSnapshot, aiLang: AiLang): SystemPrompt {
+  return systemPrompt(INSIGHTS_RULES, [todayLine(snapshot.today), languageRule(aiLang)].join("\n"));
 }
 
 export function insightsMessage(snapshot: AiSnapshot): string {
@@ -47,12 +46,12 @@ Rules:
 - limit: a number in taka, rounded to the nearest 500.
 - reason: one short sentence that uses the user's own numbers.`;
 
-export function suggestionsSystem(today: string, aiLang: AiLang): Anthropic.TextBlockParam[] {
+export function suggestionsSystem(today: string, aiLang: AiLang): SystemPrompt {
   const reasonLang =
     aiLang === "BN"
       ? "Write each reason in Bangla (বাংলা script)."
       : "Write each reason in English.";
-  return systemBlocks(SUGGESTIONS_RULES, [todayLine(today), reasonLang].join("\n"));
+  return systemPrompt(SUGGESTIONS_RULES, [todayLine(today), reasonLang].join("\n"));
 }
 
 export function suggestionsMessage(ctx: BudgetSuggestionContext): string {
