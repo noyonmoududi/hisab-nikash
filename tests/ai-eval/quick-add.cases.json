@@ -1,0 +1,289 @@
+{
+  "$comment": "Spec 11 Quality evaluation (T7.7). Run with `pnpm ai:eval`. `today` is fixed so relative dates have one right answer (2026-12-10 is a Thursday). An expected entry's date defaults to today; category is checked for expenses only (a list = any of them is right); person is checked when given.",
+  "today": "2026-12-10",
+  "context": {
+    "categories": [
+      "Food",
+      "Groceries",
+      "Transport",
+      "Rent",
+      "Utilities",
+      "Mobile & Internet",
+      "Shopping",
+      "Health",
+      "Education",
+      "Entertainment",
+      "Family",
+      "Gifts & Charity",
+      "Personal care",
+      "Other"
+    ],
+    "methods": ["Cash", "bKash", "Nagad", "Rocket", "Bank", "Card"],
+    "defaultMethod": "Cash",
+    "goals": ["Laptop", "Eid shopping", "Emergency fund"],
+    "openDebts": [
+      { "person": "Rahim", "kind": "lent" },
+      { "person": "Karim", "kind": "borrowed" },
+      { "person": "BRAC", "kind": "loan" }
+    ]
+  },
+  "cases": [
+    {
+      "id": "en-01",
+      "lang": "en",
+      "text": "lunch 250, rickshaw 60 bkash",
+      "expected": [
+        { "kind": "expense", "amount": 250, "category": "Food" },
+        { "kind": "expense", "amount": 60, "category": "Transport" }
+      ]
+    },
+    {
+      "id": "en-02",
+      "lang": "en",
+      "text": "tea 30",
+      "expected": [{ "kind": "expense", "amount": 30, "category": "Food" }]
+    },
+    {
+      "id": "en-03",
+      "lang": "en",
+      "text": "electricity bill 1850",
+      "expected": [{ "kind": "expense", "amount": 1850, "category": "Utilities" }]
+    },
+    {
+      "id": "en-04",
+      "lang": "en",
+      "text": "paid house rent 15000 by bank",
+      "expected": [{ "kind": "expense", "amount": 15000, "category": "Rent" }]
+    },
+    {
+      "id": "en-05",
+      "lang": "en",
+      "text": "groceries from shwapno 2340 card",
+      "expected": [{ "kind": "expense", "amount": 2340, "category": "Groceries" }]
+    },
+    {
+      "id": "en-06",
+      "lang": "en",
+      "text": "medicine 420 yesterday",
+      "expected": [{ "kind": "expense", "amount": 420, "category": "Health", "date": "2026-12-09" }]
+    },
+    {
+      "id": "en-07",
+      "lang": "en",
+      "text": "flexiload 100",
+      "expected": [{ "kind": "expense", "amount": 100, "category": "Mobile & Internet" }]
+    },
+    {
+      "id": "en-08",
+      "lang": "en",
+      "text": "uber 380 on 5 dec",
+      "expected": [
+        { "kind": "expense", "amount": 380, "category": "Transport", "date": "2026-12-05" }
+      ]
+    },
+    {
+      "id": "en-09",
+      "lang": "en",
+      "text": "lent rahim 2000",
+      "expected": [{ "kind": "lent", "amount": 2000, "person": "Rahim" }]
+    },
+    {
+      "id": "en-10",
+      "lang": "en",
+      "text": "borrowed 5000 from karim",
+      "expected": [{ "kind": "borrowed", "amount": 5000, "person": "Karim" }]
+    },
+    {
+      "id": "en-11",
+      "lang": "en",
+      "text": "rahim paid back 1000",
+      "expected": [{ "kind": "repayment", "amount": 1000, "person": "Rahim" }]
+    },
+    {
+      "id": "en-12",
+      "lang": "en",
+      "text": "got a 50000 loan from brac",
+      "expected": [{ "kind": "loan", "amount": 50000, "person": "BRAC" }]
+    },
+    {
+      "id": "en-13",
+      "lang": "en",
+      "text": "saved 3000 for the laptop",
+      "expected": [{ "kind": "saving", "amount": 3000 }]
+    },
+    {
+      "id": "en-14",
+      "lang": "en",
+      "text": "took 2000 out of eid shopping fund",
+      "expected": [{ "kind": "withdraw", "amount": 2000 }]
+    },
+    {
+      "id": "en-15",
+      "lang": "en",
+      "text": "salary 45000",
+      "expected": [{ "kind": "income", "amount": 45000 }]
+    },
+    {
+      "id": "en-16",
+      "lang": "en",
+      "text": "movie ticket 600 and popcorn 250",
+      "expected": [
+        { "kind": "expense", "amount": 600, "category": "Entertainment" },
+        { "kind": "expense", "amount": 250, "category": ["Food", "Entertainment"] }
+      ]
+    },
+    {
+      "id": "en-17",
+      "lang": "en",
+      "text": "gave 500 to the mosque",
+      "expected": [{ "kind": "expense", "amount": 500, "category": "Gifts & Charity" }]
+    },
+    {
+      "id": "en-18",
+      "lang": "en",
+      "text": "haircut 200",
+      "expected": [{ "kind": "expense", "amount": 200, "category": "Personal care" }]
+    },
+    {
+      "id": "en-19",
+      "lang": "en",
+      "text": "coaching fee 3000 for my brother",
+      "expected": [{ "kind": "expense", "amount": 3000, "category": ["Education", "Family"] }]
+    },
+    {
+      "id": "en-20",
+      "lang": "en",
+      "text": "breakfast 120, bus 40, shirt 1500 card",
+      "expected": [
+        { "kind": "expense", "amount": 120, "category": "Food" },
+        { "kind": "expense", "amount": 40, "category": "Transport" },
+        { "kind": "expense", "amount": 1500, "category": "Shopping" }
+      ]
+    },
+    {
+      "id": "bl-01",
+      "lang": "banglish",
+      "text": "kal dupure khabar 180",
+      "expected": [{ "kind": "expense", "amount": 180, "category": "Food", "date": "2026-12-09" }]
+    },
+    {
+      "id": "bl-02",
+      "lang": "banglish",
+      "text": "rickshaw vara 50 taka",
+      "expected": [{ "kind": "expense", "amount": 50, "category": "Transport" }]
+    },
+    {
+      "id": "bl-03",
+      "lang": "banglish",
+      "text": "bajar 1200 nagad diye",
+      "expected": [{ "kind": "expense", "amount": 1200, "category": "Groceries" }]
+    },
+    {
+      "id": "bl-04",
+      "lang": "banglish",
+      "text": "Rahim ke 3000 taka dhar dilam",
+      "expected": [{ "kind": "lent", "amount": 3000, "person": "Rahim" }]
+    },
+    {
+      "id": "bl-05",
+      "lang": "banglish",
+      "text": "Karim er theke 2000 dhar nilam",
+      "expected": [{ "kind": "borrowed", "amount": 2000, "person": "Karim" }]
+    },
+    {
+      "id": "bl-06",
+      "lang": "banglish",
+      "text": "Rahim 1500 ferot dilo",
+      "expected": [{ "kind": "repayment", "amount": 1500, "person": "Rahim" }]
+    },
+    {
+      "id": "bl-07",
+      "lang": "banglish",
+      "text": "Karim ke 1000 ferot dilam",
+      "expected": [{ "kind": "repayment", "amount": 1000, "person": "Karim" }]
+    },
+    {
+      "id": "bl-08",
+      "lang": "banglish",
+      "text": "porshu ammu ke 5000 pathaisi",
+      "expected": [
+        { "kind": "expense", "amount": 5000, "category": "Family", "date": "2026-12-08" }
+      ]
+    },
+    {
+      "id": "bl-09",
+      "lang": "banglish",
+      "text": "mobile recharge 50 tk, cha 20",
+      "expected": [
+        { "kind": "expense", "amount": 50, "category": "Mobile & Internet" },
+        { "kind": "expense", "amount": 20, "category": "Food" }
+      ]
+    },
+    {
+      "id": "bl-10",
+      "lang": "banglish",
+      "text": "net bill 1000 bkash e dilam",
+      "expected": [{ "kind": "expense", "amount": 1000, "category": "Mobile & Internet" }]
+    },
+    {
+      "id": "bl-11",
+      "lang": "banglish",
+      "text": "kal raat dinner 650 r uber 300",
+      "expected": [
+        { "kind": "expense", "amount": 650, "category": "Food", "date": "2026-12-09" },
+        { "kind": "expense", "amount": 300, "category": "Transport", "date": "2026-12-09" }
+      ]
+    },
+    {
+      "id": "bl-12",
+      "lang": "banglish",
+      "text": "laptop er jonno 2500 jomailam",
+      "expected": [{ "kind": "saving", "amount": 2500 }]
+    },
+    {
+      "id": "bn-01",
+      "lang": "bangla",
+      "text": "দুপুরের খাবার ২৫০ টাকা",
+      "expected": [{ "kind": "expense", "amount": 250, "category": "Food" }]
+    },
+    {
+      "id": "bn-02",
+      "lang": "bangla",
+      "text": "রিকশা ভাড়া ৬০",
+      "expected": [{ "kind": "expense", "amount": 60, "category": "Transport" }]
+    },
+    {
+      "id": "bn-03",
+      "lang": "bangla",
+      "text": "গতকাল ওষুধ ৩৫০ টাকা",
+      "expected": [{ "kind": "expense", "amount": 350, "category": "Health", "date": "2026-12-09" }]
+    },
+    {
+      "id": "bn-04",
+      "lang": "bangla",
+      "text": "করিমকে ২০০০ টাকা ধার দিলাম",
+      "expected": [{ "kind": "lent", "amount": 2000, "person": "Karim" }]
+    },
+    {
+      "id": "bn-05",
+      "lang": "bangla",
+      "text": "বাজার ১৫০০, ডিম ১৪০",
+      "expected": [
+        { "kind": "expense", "amount": 1500, "category": "Groceries" },
+        { "kind": "expense", "amount": 140, "category": "Groceries" }
+      ]
+    },
+    {
+      "id": "bn-06",
+      "lang": "bangla",
+      "text": "বিদ্যুৎ বিল ১২০০ বিকাশে",
+      "expected": [{ "kind": "expense", "amount": 1200, "category": "Utilities" }]
+    },
+    {
+      "id": "bn-07",
+      "lang": "bangla",
+      "text": "রহিম ৫০০ টাকা ফেরত দিল",
+      "expected": [{ "kind": "repayment", "amount": 500, "person": "Rahim" }]
+    }
+  ]
+}
