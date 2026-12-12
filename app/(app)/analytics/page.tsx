@@ -26,18 +26,20 @@ export const metadata: Metadata = { title: "Analytics · HisabNikash" };
 // Spec 07 FR-7.1–7.7; task T6.2. Data is loaded on the server; the charts are client
 // components that take plain arrays.
 
-type Props = { searchParams: Promise<{ period?: string | string[] }> };
+type Props = {
+  searchParams: Promise<{ period?: string | string[]; month?: string | string[] }>;
+};
 
 export default async function AnalyticsPage({ searchParams }: Props) {
   const user = await requireUser();
-  const period = parsePeriod((await searchParams).period);
   const today = todayInDhaka();
+  const period = parsePeriod(await searchParams, today);
   return (
     <div className="flex flex-col gap-[18px]">
       <PageHeader
         title="Analytics"
         description={periodRange(period, today).label}
-        actions={<PeriodTabs period={period} />}
+        actions={<PeriodTabs period={period} today={today} />}
       />
       <Suspense key={period} fallback={<AnalyticsSkeleton />}>
         <AnalyticsContent userId={user.id} period={period} today={today} />
@@ -62,7 +64,8 @@ async function AnalyticsContent({
     getExpenseFormOptions(userId),
   ]);
   const money = options.money;
-  const current = today.slice(0, 7);
+  const focus = data.focusMonth;
+  const isCurrent = focus === today.slice(0, 7);
   const slices = data.categories.map((c) => ({ ...c, pct: sharePct(c.amount, data.spent) }));
   const monthly = data.monthly.map((m) => ({
     ...m,
@@ -87,12 +90,19 @@ async function AnalyticsContent({
       </div>
 
       <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Panel title="Cumulative spending" sub="this month vs last">
+        <Panel
+          title="Cumulative spending"
+          sub={
+            isCurrent
+              ? "this month vs last"
+              : `${monthName(focus)} vs ${monthName(addMonths(focus, -1), { short: true })}`
+          }
+        >
           <CumulativeChart
             data={data.cumulative}
             labels={{
-              current: shortName(current),
-              previous: shortName(addMonths(current, -1)),
+              current: shortName(focus),
+              previous: shortName(addMonths(focus, -1)),
             }}
             budget={data.allLimit}
             money={money}

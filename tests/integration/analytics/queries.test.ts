@@ -76,7 +76,7 @@ describe("getAnalytics", () => {
       data: { userId: a.id, goalId: goal.id, amount: "3000.00", date: day(TODAY) },
     });
 
-    const d = await getAnalytics(a.id, "m0", TODAY);
+    const d = await getAnalytics(a.id, "2026-11", TODAY);
 
     expect(d.spent).toBe(18500);
     expect(d.expenseCount).toBe(6);
@@ -117,7 +117,7 @@ describe("getAnalytics", () => {
     expect(six.previousSpent).toBe(1200);
     expect(six.days).toBe(182);
 
-    const m0 = await getAnalytics(a.id, "m0", TODAY);
+    const m0 = await getAnalytics(a.id, "2026-11", TODAY);
     expect(m0.monthly).toHaveLength(6);
     expect(m0.spent).toBe(3000);
   });
@@ -127,7 +127,7 @@ describe("getAnalytics", () => {
     await expense(a, "250.00", "2026-11-29");
     await loanWithPayment(a, "2026-11-10");
 
-    const d = await getAnalytics(a.id, "m0", TODAY);
+    const d = await getAnalytics(a.id, "2026-11", TODAY);
 
     const slice = d.categories.find((c) => c.name === LOAN_INTEREST)!;
     expect(slice.color).toBe(LOAN_INTEREST_COLOR);
@@ -151,7 +151,7 @@ describe("getAnalytics", () => {
       data: { color: "#123abc" },
     });
 
-    const d = await getAnalytics(a.id, "m0", TODAY);
+    const d = await getAnalytics(a.id, "2026-11", TODAY);
     expect(d.categories).toEqual([
       { key: a.categories.Food!, name: "Food", color: "#123abc", amount: 100 },
     ]);
@@ -169,7 +169,7 @@ describe("getAnalytics", () => {
       data: { userId: a.id, budgetId: all.id, month: "2026-11", limit: "50000.00" },
     });
 
-    const d = await getAnalytics(a.id, "m0", TODAY);
+    const d = await getAnalytics(a.id, "2026-11", TODAY);
 
     expect(d.cumulative).toHaveLength(31);
     expect(d.cumulative[0]).toEqual({ day: 1, current: 0, previous: 100 });
@@ -178,11 +178,52 @@ describe("getAnalytics", () => {
     expect(d.cumulative[29]!.current).toBeNull();
     expect(d.cumulative[30]!.previous).toBe(150);
     expect(d.allLimit).toBe(50000);
+    expect(d.focusMonth).toBe("2026-11");
+
+    // A range keeps the cumulative chart on this month.
+    const six = await getAnalytics(a.id, "6", TODAY);
+    expect(six.focusMonth).toBe("2026-11");
+    expect(six.cumulative[1]).toEqual({ day: 2, current: 30, previous: 100 });
+  });
+
+  test("a picked past month: whole-month totals; cumulative is that month vs the one before", async () => {
+    const a = await seedUser("a");
+    await expense(a, "40.00", "2026-08-31"); // the month before
+    await expense(a, "100.00", "2026-09-01");
+    await expense(a, "60.00", "2026-09-30");
+    await expense(a, "999.00", "2026-10-01"); // after the picked month: not counted
+    const all = await testDb.budget.create({
+      data: { userId: a.id, scope: "ALL", limit: "45000.00" },
+    });
+    await testDb.budgetOverride.create({
+      data: { userId: a.id, budgetId: all.id, month: "2026-09", limit: "30000.00" },
+    });
+
+    const d = await getAnalytics(a.id, "2026-09", TODAY);
+
+    expect(d.range).toMatchObject({
+      from: "2026-09-01",
+      to: "2026-09-30",
+      label: "September 2026",
+    });
+    expect(d.spent).toBe(160);
+    expect(d.expenseCount).toBe(2);
+    expect(d.previousSpent).toBe(40);
+    expect(d.days).toBe(30);
+    expect(d.monthly.at(-1)).toEqual({ month: "2026-09", spent: 160 });
+    expect(d.monthly).toHaveLength(6);
+    expect(d.focusMonth).toBe("2026-09");
+    // September (30 days) vs August (31 days): the whole month is drawn, no "after today" gap.
+    expect(d.cumulative).toHaveLength(31);
+    expect(d.cumulative[0]).toEqual({ day: 1, current: 100, previous: 0 });
+    expect(d.cumulative[29]).toEqual({ day: 30, current: 160, previous: 0 });
+    expect(d.cumulative[30]).toEqual({ day: 31, current: null, previous: 40 });
+    expect(d.allLimit).toBe(30000);
   });
 
   test("no expenses → empty breakdowns and '—' values", async () => {
     const a = await seedUser("a");
-    const d = await getAnalytics(a.id, "m1", TODAY);
+    const d = await getAnalytics(a.id, "2026-10", TODAY);
     expect(d.spent).toBe(0);
     expect(d.biggest).toBeNull();
     expect(d.categories).toEqual([]);

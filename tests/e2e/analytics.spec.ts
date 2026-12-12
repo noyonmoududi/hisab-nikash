@@ -1,3 +1,4 @@
+import { addMonths, monthName } from "@/lib/domain/budget";
 import { todayInDhaka } from "@/lib/domain/dates";
 
 import { testDb } from "../helpers/db";
@@ -36,6 +37,48 @@ test("AT-7.1 example data → choose 6 months → 6 bars; tiles recompute", asyn
   await expect(total).not.toHaveText(thisMonthMeta!);
   await expect(page.getByRole("group", { name: "Average per day" })).toContainText(/1\d\d days/);
   await expect(page.getByTestId("category-legend-item").first()).toBeVisible();
+});
+
+test("month stepper: ‹ goes to last month, › comes back; a range tab unpicks the month", async ({
+  page,
+  user,
+}) => {
+  const options = await seedOptions(user.id);
+  const today = todayInDhaka();
+  const current = today.slice(0, 7);
+  const last = addMonths(current, -1);
+  await testDb.expense.create({
+    data: {
+      userId: user.id,
+      amount: "700.00",
+      date: day(`${last}-15`),
+      categoryId: options.categories.Food!,
+    },
+  });
+
+  await page.goto("/analytics");
+  const month = page.getByRole("group", { name: "Month" });
+  const label = month.getByRole("button", { name: monthName(current), exact: true });
+  await expect(label).toHaveAttribute("aria-pressed", "true");
+  await expect(month.getByRole("button", { name: /^Next month/ })).toBeDisabled();
+
+  await month.getByRole("button", { name: /^Previous month/ }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/analytics\\?month=${last}$`));
+  await expect(page.getByRole("heading", { level: 1 }).locator("..")).toContainText(
+    monthName(last),
+  );
+  await expect(page.getByRole("group", { name: "Total spent" })).toContainText("1 expense");
+  await expect(month.getByRole("button", { name: /^Next month/ })).toBeEnabled();
+
+  await page.getByRole("tab", { name: "3 months" }).click();
+  await expect(page).toHaveURL(/\/analytics\?period=3$/);
+  await expect(
+    month.getByRole("button", { name: monthName(current), exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
+
+  await month.getByRole("button", { name: monthName(current), exact: true }).click();
+  await expect(page).toHaveURL(/\/analytics$/);
 });
 
 test("AT-7.2 loan payment this month → 'Loan interest' in the legend", async ({ page, user }) => {

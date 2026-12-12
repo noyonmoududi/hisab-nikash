@@ -12,7 +12,9 @@ import {
   categorySlices,
   chartMonths,
   cumulativeSeries,
+  focusMonth,
   inclusiveDays,
+  monthEnd,
   periodRange,
   type CategorySlice,
   type CumulativePoint,
@@ -44,9 +46,11 @@ export type Analytics = {
   monthly: MonthBar[];
   /** FR-7.3: largest first, "Loan interest" included. */
   categories: CategorySlice[];
-  /** FR-7.4: this month vs last month. */
+  /** The month the cumulative chart shows (`YYYY-MM`): the picked month, else this month. */
+  focusMonth: string;
+  /** FR-7.4: the focus month vs the month before. */
   cumulative: CumulativePoint[];
-  /** This month's ALL limit (override included, BR-3.8), null without an ALL budget. */
+  /** The focus month's ALL limit (override included, BR-3.8), null without an ALL budget. */
   allLimit: number | null;
   /** FR-7.5: expenses only, largest first; null method → "Unspecified". */
   methods: MethodBar[];
@@ -97,7 +101,7 @@ async function methodTotals(userId: string, from: string, to: string) {
     ORDER BY SUM(e."amount") DESC, m."name" NULLS LAST`;
 }
 
-/** Running expense total per day of last month and this month, each month on its own. */
+/** Running expense total per day of the focus month and the month before, each on its own. */
 async function runningDaily(userId: string, from: string, to: string) {
   return prisma.$queryRaw<{ date: string; running: string }[]>`
     SELECT to_char(g."day", 'YYYY-MM-DD') AS "date",
@@ -130,9 +134,10 @@ export async function getAnalytics(
   const months = chartMonths(range);
   const chartFrom = `${months[0]}-01`;
   const chartTo = addDays(monthBounds(months.at(-1)!).to, -1);
-  const cumFrom = startOfPreviousMonth(today);
+  const focus = focusMonth(period, today);
+  const cumTo = monthEnd(focus, today);
+  const cumFrom = startOfPreviousMonth(cumTo);
   const interestFrom = [chartFrom, cumFrom].sort()[0]!;
-  const current = today.slice(0, 7);
 
   const [totals, interest, prevInterest, monthly, cats, methods, running, dayInterest, limit, top] =
     await Promise.all([
@@ -142,9 +147,9 @@ export async function getAnalytics(
       monthlyExpenses(userId, chartFrom, chartTo),
       categoryTotals(userId, range.from, range.to),
       methodTotals(userId, range.from, range.to),
-      runningDaily(userId, cumFrom, today),
+      runningDaily(userId, cumFrom, cumTo),
       interestByDay(userId, interestFrom, chartTo > today ? chartTo : today),
-      allLimit(userId, current),
+      allLimit(userId, focus),
       listTopExpenses(userId, range.from, range.to, TOP_EXPENSES),
     ]);
 
@@ -171,7 +176,8 @@ export async function getAnalytics(
       cats.map((c) => ({ id: c.id, name: c.name, color: c.color, amount: Number(c.spent) })),
       Number(interest),
     ),
-    cumulative: cumulativeSeries(addRunningInterest(runningMap, dayInterest), today),
+    focusMonth: focus,
+    cumulative: cumulativeSeries(addRunningInterest(runningMap, dayInterest), cumTo),
     allLimit: limit,
     methods: methods.map((m) => ({ name: m.name ?? "Unspecified", spent: Number(m.spent) })),
     top,

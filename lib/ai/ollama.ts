@@ -97,15 +97,19 @@ function usageOf(r: Partial<ChatResponse> | undefined, tag: string): AiUsage {
 const emptyUsage = (tag: string): AiUsage => usageOf(undefined, tag);
 
 /**
+ * Thinking is always off on every `/api/chat` call (each call sets `think: THINK` itself):
+ * thinking models (qwen3, qwen3.5…) otherwise reason at length before answering, which on a
+ * CPU took over 2 minutes for one quick add instead of ~5 s.
+ */
+const THINK = false;
+
+/**
  * Settings sent with every call:
- * - `think: false`: thinking models (qwen3, qwen3.5…) otherwise reason at length before
- *   answering, which on a CPU took over 2 minutes for one quick add instead of ~5 s
  * - `num_ctx`: Ollama's default context is 4096 tokens and it silently cuts longer prompts
  */
 function options(cfg: OllamaConfig, maxTokens: number | undefined, temperature?: number) {
   return {
     keep_alive: cfg.keepAlive,
-    think: false,
     options: {
       num_ctx: cfg.numCtx,
       ...(maxTokens ? { num_predict: maxTokens } : {}),
@@ -187,6 +191,7 @@ async function* streamChat(
     parts = await call.client.chat({
       model: tag,
       stream: true,
+      think: THINK,
       messages: body.messages,
       ...(body.tools?.length ? { tools: body.tools } : {}),
       ...options(cfg, body.maxTokens),
@@ -239,6 +244,7 @@ export const ollamaProvider: AiProvider = {
         reply = await call.client.chat({
           model: tag,
           stream: false,
+          think: THINK,
           format: opts.schema,
           messages,
           ...options(cfg, opts.maxTokens, 0),

@@ -6,10 +6,13 @@ import {
   categorySlices,
   chartMonths,
   cumulativeSeries,
+  focusMonth,
   inclusiveDays,
   LOAN_INTEREST,
   LOAN_INTEREST_COLOR,
+  monthEnd,
   parsePeriod,
+  periodQuery,
   periodRange,
   sharePct,
   UNKNOWN_COLOR,
@@ -21,15 +24,53 @@ import {
 const TODAY = "2026-11-29";
 
 describe("parsePeriod", () => {
-  test.each(["m0", "m1", "3", "6", "12"])("%s is kept", (p) => expect(parsePeriod(p)).toBe(p));
-  test.each([undefined, "", "9", "M0", ["6"]])("%j falls back to m0", (p) =>
-    expect(parsePeriod(p)).toBe("m0"),
+  test.each(["3", "6", "12"])("range %s is kept", (p) =>
+    expect(parsePeriod({ period: p }, TODAY)).toBe(p),
   );
+  test("a past month is kept, and the range wins over a month", () => {
+    expect(parsePeriod({ month: "2026-09" }, TODAY)).toBe("2026-09");
+    expect(parsePeriod({ month: "2000-01" }, TODAY)).toBe("2000-01");
+    expect(parsePeriod({ month: "2026-09", period: "6" }, TODAY)).toBe("6");
+  });
+  test("old links: m0 → this month, m1 → last month", () => {
+    expect(parsePeriod({ period: "m0" }, TODAY)).toBe("2026-11");
+    expect(parsePeriod({ period: "m1" }, TODAY)).toBe("2026-10");
+  });
+  test.each([
+    {},
+    { period: "" },
+    { period: "9" },
+    { period: ["6"] },
+    { month: "2026-12" }, // future
+    { month: "1999-12" }, // before MIN_MONTH
+    { month: "2026-13" },
+    { month: "2026-9" },
+    { month: ["2026-09"] },
+  ])("%j falls back to this month", (p) => expect(parsePeriod(p, TODAY)).toBe("2026-11"));
+});
+
+describe("periodQuery", () => {
+  test("this month needs no query; other months and ranges do", () => {
+    expect(periodQuery("2026-11", TODAY)).toBe("");
+    expect(periodQuery("2026-09", TODAY)).toBe("?month=2026-09");
+    expect(periodQuery("6", TODAY)).toBe("?period=6");
+  });
+});
+
+describe("focusMonth / monthEnd", () => {
+  test("a picked month is the focus; ranges focus on this month", () => {
+    expect(focusMonth("2026-09", TODAY)).toBe("2026-09");
+    expect(focusMonth("12", TODAY)).toBe("2026-11");
+  });
+  test("the current month ends today, a past month on its last day", () => {
+    expect(monthEnd("2026-11", TODAY)).toBe(TODAY);
+    expect(monthEnd("2024-02", TODAY)).toBe("2024-02-29");
+  });
 });
 
 describe("periodRange", () => {
   test("This month: 1st → today, compared with the whole previous month", () => {
-    expect(periodRange("m0", TODAY)).toEqual({
+    expect(periodRange("2026-11", TODAY)).toEqual({
       from: "2026-11-01",
       to: TODAY,
       months: ["2026-11"],
@@ -38,14 +79,23 @@ describe("periodRange", () => {
     });
   });
 
-  test("Last month: the whole month, compared with the month before", () => {
-    const r = periodRange("m1", "2026-03-15");
+  test("A past month: the whole month, compared with the month before", () => {
+    const r = periodRange("2026-02", "2026-03-15");
     expect(r).toMatchObject({
       from: "2026-02-01",
       to: "2026-02-28",
       months: ["2026-02"],
       previous: { from: "2026-01-01", to: "2026-01-31" },
       label: "February 2026",
+    });
+  });
+
+  test("A month a year back crosses the year boundary for its comparison", () => {
+    expect(periodRange("2026-01", TODAY)).toMatchObject({
+      from: "2026-01-01",
+      to: "2026-01-31",
+      previous: { from: "2025-12-01", to: "2025-12-31" },
+      label: "January 2026",
     });
   });
 
@@ -78,7 +128,7 @@ describe("chartMonths (FR-7.2: at least 6 bars)", () => {
     expect(m.at(-1)).toBe("2026-11");
   });
   test("shorter periods show the 6 months ending with their last month", () => {
-    expect(chartMonths(periodRange("m0", TODAY))).toEqual([
+    expect(chartMonths(periodRange("2026-11", TODAY))).toEqual([
       "2026-06",
       "2026-07",
       "2026-08",
@@ -86,7 +136,15 @@ describe("chartMonths (FR-7.2: at least 6 bars)", () => {
       "2026-10",
       "2026-11",
     ]);
-    expect(chartMonths(periodRange("m1", TODAY)).at(-1)).toBe("2026-10");
+    expect(chartMonths(periodRange("2026-10", TODAY)).at(-1)).toBe("2026-10");
+    expect(chartMonths(periodRange("2025-03", TODAY))).toEqual([
+      "2024-10",
+      "2024-11",
+      "2024-12",
+      "2025-01",
+      "2025-02",
+      "2025-03",
+    ]);
     expect(chartMonths(periodRange("3", TODAY))).toHaveLength(6);
   });
   test("12 months → 12 bars", () => {

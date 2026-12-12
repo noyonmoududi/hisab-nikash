@@ -137,7 +137,7 @@ Rules: `lib/domain` is pure and unit-tested. Prisma is imported only in `queries
 | `/budgets?month=YYYY-MM` | Budgets | — |
 | `/savings` | Savings goals | — |
 | `/debts?tab=all\|lent\|borrowed\|loan\|settled` | Lent, borrowed & loans | — |
-| `/analytics?period=m0\|m1\|3\|6\|12` | Analytics | — |
+| `/analytics?month=YYYY-MM` or `?period=3\|6\|12` | Analytics | — |
 | `/assistant` | AI chat | — |
 | `/settings` | Settings | — |
 

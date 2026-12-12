@@ -1,23 +1,63 @@
 // Spec 07 › Periods, Formulas, FR-7.1–7.5: period ranges and the page's numbers. Pure.
 
-import { addMonths, monthBounds, monthName } from "@/lib/domain/budget";
+import { addMonths, isMonthKey, monthBounds, monthName } from "@/lib/domain/budget";
 import { addDays, daysBetween, daysInMonth } from "@/lib/domain/dates";
 import { round2 } from "@/lib/domain/money";
 
-export const PERIODS = ["m0", "m1", "3", "6", "12"] as const;
-export type Period = (typeof PERIODS)[number];
+/** The multi-month ranges, each ending with the current month. */
+export const RANGES = ["3", "6", "12"] as const;
+export type RangePeriod = (typeof RANGES)[number];
+/** One calendar month, `YYYY-MM`. */
+export type MonthPeriod = `${number}-${number}`;
+/** Spec 07 › Periods: a single month (default: the current one) or a 3/6/12-month range. */
+export type Period = MonthPeriod | RangePeriod;
 
-export const PERIOD_LABELS: Record<Period, string> = {
-  m0: "This month",
-  m1: "Last month",
+export const RANGE_LABELS: Record<RangePeriod, string> = {
   "3": "3 months",
   "6": "6 months",
   "12": "12 months",
 };
 
-/** `?period=` value → Period; anything else is the default "This month". */
-export function parsePeriod(v: unknown): Period {
-  return typeof v === "string" && (PERIODS as readonly string[]).includes(v) ? (v as Period) : "m0";
+/** The earliest month the picker goes back to. */
+export const MIN_MONTH = "2000-01";
+
+export function isRangePeriod(p: Period): p is RangePeriod {
+  return (RANGES as readonly string[]).includes(p);
+}
+
+const one = (v: unknown) => (Array.isArray(v) ? undefined : v);
+
+/**
+ * `?period=3|6|12` → that range; else `?month=YYYY-MM` (not after the current month, not before
+ * MIN_MONTH) → that month; else the current month. Old links: `period=m1` → last month,
+ * `period=m0` → this month.
+ */
+export function parsePeriod(params: { period?: unknown; month?: unknown }, today: string): Period {
+  const current = today.slice(0, 7) as MonthPeriod;
+  const period = one(params.period);
+  const month = one(params.month);
+  if (typeof period === "string" && (RANGES as readonly string[]).includes(period)) {
+    return period as RangePeriod;
+  }
+  if (period === "m1") return addMonths(current, -1) as MonthPeriod;
+  if (isMonthKey(month) && month <= current && month >= MIN_MONTH) return month as MonthPeriod;
+  return current;
+}
+
+/** The month the cumulative chart and the ALL budget refer to: the picked month, else this one. */
+export function focusMonth(period: Period, today: string): string {
+  return isRangePeriod(period) ? today.slice(0, 7) : period;
+}
+
+/** The last day of `month` that has happened: today for the current month, else its last day. */
+export function monthEnd(month: string, today: string): string {
+  return month === today.slice(0, 7) ? today : lastDay(month);
+}
+
+/** The URL query for `period`; the current month needs none. */
+export function periodQuery(period: Period, today: string): string {
+  if (isRangePeriod(period)) return `?period=${period}`;
+  return period === today.slice(0, 7) ? "" : `?month=${period}`;
 }
 
 export type DateRange = { from: string; to: string }; // both inclusive, YYYY-MM-DD
@@ -43,18 +83,21 @@ const shortMonth = (month: string) => {
   });
 };
 
-/** Spec 07 › Periods. "Compared with" is always whole months before the period's first month. */
+/**
+ * Spec 07 › Periods. A month runs from its 1st to its last day (to today for the current month);
+ * a range ends today. "Compared with" is always whole months before the period's first month.
+ */
 export function periodRange(period: Period, today: string): PeriodRange {
   const current = today.slice(0, 7);
-  const n = period === "m0" || period === "m1" ? 1 : Number(period);
-  const last = period === "m1" ? addMonths(current, -1) : current;
+  const n = isRangePeriod(period) ? Number(period) : 1;
+  const last = isRangePeriod(period) || period > current ? current : period;
   const months = monthsEnding(last, n);
   const first = months[0]!;
   const prevFirst = addMonths(first, -n);
   const prevLast = addMonths(first, -1);
   return {
     from: `${first}-01`,
-    to: period === "m1" ? lastDay(last) : today,
+    to: monthEnd(last, today),
     months,
     previous: { from: `${prevFirst}-01`, to: lastDay(prevLast) },
     label: n === 1 ? monthName(last) : `${shortMonth(first)} – ${shortMonth(last)}`,
@@ -116,22 +159,23 @@ export function categorySlices(
 
 export type CumulativePoint = {
   day: number;
-  /** This month's running total, null after today. */
+  /** The focus month's running total, null after `end`. */
   current: number | null;
-  /** Last month's running total, null past its last day. */
+  /** The month before's running total, null past its last day. */
   previous: number | null;
 };
 
 /**
- * FR-7.4: x = day 1 … max(days this month, days last month). `running` maps each date of last
- * month and this month (up to today) to its running total within its own month.
+ * FR-7.4: x = day 1 … max(days in the focus month, days in the month before). `end` is the
+ * focus month's last day so far (`monthEnd`): today for the current month. `running` maps each
+ * date of both months (up to `end`) to its running total within its own month.
  */
-export function cumulativeSeries(running: Map<string, number>, today: string): CumulativePoint[] {
-  const current = today.slice(0, 7);
+export function cumulativeSeries(running: Map<string, number>, end: string): CumulativePoint[] {
+  const current = end.slice(0, 7);
   const previous = addMonths(current, -1);
-  const curDays = daysInMonth(today);
+  const curDays = daysInMonth(end);
   const prevDays = daysInMonth(`${previous}-01`);
-  const todayDay = Number(today.slice(8, 10));
+  const todayDay = Number(end.slice(8, 10));
   const at = (month: string, d: number) =>
     running.get(`${month}-${String(d).padStart(2, "0")}`) ?? null;
   return Array.from({ length: Math.max(curDays, prevDays) }, (_, i) => {

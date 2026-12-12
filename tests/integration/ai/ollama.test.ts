@@ -222,7 +222,7 @@ describe("stream() and chatWithTools() (FR-11.4, FR-11.5)", () => {
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("- Food is **৳1,200** so far.");
-    expect(ollama.chats[0]!.body).toMatchObject({ model: MAIN, stream: true });
+    expect(ollama.chats[0]!.body).toMatchObject({ model: MAIN, stream: true, think: false });
     expect((await aiRows("insights"))[0]).toMatchObject({
       model: `ollama:${MAIN}`,
       inputTokens: 300,
@@ -264,6 +264,8 @@ describe("stream() and chatWithTools() (FR-11.4, FR-11.5)", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("You spent **৳250** on food.");
     expect(ollama.chats).toHaveLength(2);
+    // Thinking stays off on every round of the tool loop, not just the first.
+    for (const sent of ollama.chats) expect(sent.body.think).toBe(false);
 
     // Tools go in Ollama's format, with the local 30-row cap.
     const tools = ollama.chats[0]!.body.tools as {
