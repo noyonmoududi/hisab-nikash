@@ -6,6 +6,7 @@ import { aiErrorResponse } from "@/lib/ai/errors";
 import { streamChat } from "@/lib/ai/run";
 import { aiTools } from "@/lib/ai/tools";
 import { requireUser } from "@/lib/auth/require-user";
+import { crossSite } from "@/lib/auth/same-origin";
 import { todayInDhaka } from "@/lib/domain/dates";
 
 // Spec 08 FR-8.15–FR-8.17; task T7.4. `POST /api/ai/chat` with `{ messages }` (client-held
@@ -17,6 +18,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {
   const user = await requireUser();
+  if (crossSite(request)) return Response.json({ message: "Not allowed." }, { status: 403 });
   if (!aiEnabled()) return Response.json({ message: "Not found" }, { status: 404 });
 
   const body: unknown = await request.json().catch(() => null);

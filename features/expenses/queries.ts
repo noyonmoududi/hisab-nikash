@@ -126,7 +126,7 @@ function whereSql(userId: string, f: LedgerFilters): Prisma.Sql {
 
 const FROM = Prisma.sql`
   FROM "LedgerEntry" l
-  LEFT JOIN "Category" c ON c."id" = l."categoryId"`;
+  LEFT JOIN "Category" c ON c."id" = l."categoryId" AND c."userId" = l."userId"`;
 
 /** Columns of a `LedgerRow`; needs `m` = `LEFT JOIN "PaymentMethod" m`. */
 const ROW_COLUMNS = Prisma.sql`
@@ -174,7 +174,7 @@ export async function listLedger(
       : await prisma.$queryRaw<LedgerRow[]>`
           SELECT ${ROW_COLUMNS}
           ${FROM}
-          LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId"
+          LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId" AND m."userId" = l."userId"
           WHERE ${where}
           ORDER BY l."date" DESC, l."key" DESC
           LIMIT ${per} OFFSET ${offset}`;
@@ -216,7 +216,7 @@ export async function listRecentLedger(userId: string, limit: number): Promise<L
   return prisma.$queryRaw<LedgerRow[]>`
     SELECT ${ROW_COLUMNS}
     ${FROM}
-    LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId"
+    LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId" AND m."userId" = l."userId"
     WHERE l."userId" = ${userId}
     ORDER BY l."date" DESC, l."key" DESC
     LIMIT ${limit}`;
@@ -232,7 +232,7 @@ export async function listTopExpenses(
   return prisma.$queryRaw<LedgerRow[]>`
     SELECT ${ROW_COLUMNS}
     ${FROM}
-    LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId"
+    LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId" AND m."userId" = l."userId"
     WHERE l."userId" = ${userId} AND l."kind" = 'expense'
       AND l."date" >= ${from}::date AND l."date" <= ${to}::date
     ORDER BY l."amount" DESC, l."date" DESC, l."key" DESC
@@ -262,7 +262,7 @@ export async function* ledgerBatches(
     const rows: LedgerRow[] = await prisma.$queryRaw<LedgerRow[]>`
       SELECT ${ROW_COLUMNS}
       ${FROM}
-      LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId"
+      LEFT JOIN "PaymentMethod" m ON m."id" = l."methodId" AND m."userId" = l."userId"
       WHERE ${where} ${cursor}
       ORDER BY l."date" DESC, l."key" DESC
       LIMIT ${batchSize}`;

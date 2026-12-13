@@ -37,6 +37,8 @@ export default defineConfig({
       NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "",
       // Spec 08 BR-8.5: the AI UI only renders with a key. e2e never reaches the real API.
       ANTHROPIC_API_KEY: "e2e-placeholder-key",
+      // Pin the provider so a local .env with AI_PROVIDER="gemini"/"ollama" can't change e2e.
+      AI_PROVIDER: "anthropic",
     },
   },
 });

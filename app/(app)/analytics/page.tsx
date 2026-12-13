@@ -13,7 +13,13 @@ import {
 } from "@/features/analytics/components/Charts";
 import { PeriodTabs } from "@/features/analytics/components/PeriodTabs";
 import { getAnalytics } from "@/features/analytics/queries";
-import { parsePeriod, periodRange, sharePct, type Period } from "@/features/analytics/view";
+import {
+  ANALYTICS_CONTENT_ID,
+  parsePeriod,
+  periodRange,
+  sharePct,
+  type Period,
+} from "@/features/analytics/view";
 import { Panel } from "@/features/dashboard/components/Panels";
 import { LedgerList } from "@/features/expenses/components/LedgerList";
 import { getExpenseFormOptions } from "@/features/expenses/queries";
@@ -41,9 +47,12 @@ export default async function AnalyticsPage({ searchParams }: Props) {
         description={periodRange(period, today).label}
         actions={<PeriodTabs period={period} today={today} />}
       />
-      <Suspense key={period} fallback={<AnalyticsSkeleton />}>
-        <AnalyticsContent userId={user.id} period={period} today={today} />
-      </Suspense>
+      {/* id: the period tabs' aria-controls target (T8.2 a11y). */}
+      <div id={ANALYTICS_CONTENT_ID} className="flex flex-col gap-[18px]">
+        <Suspense key={period} fallback={<AnalyticsSkeleton />}>
+          <AnalyticsContent userId={user.id} period={period} today={today} />
+        </Suspense>
+      </div>
     </div>
   );
 }

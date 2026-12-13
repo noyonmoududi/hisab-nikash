@@ -44,7 +44,7 @@ const BAR: Record<BudgetState, string> = {
 
 const CHIP: Record<BudgetState, string> = {
   ok: "bg-accent text-positive",
-  warn: "bg-warning/15 text-warning",
+  warn: "bg-warning/15 text-warning-text",
   over: "bg-money-out text-card",
 };
 

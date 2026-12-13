@@ -6,6 +6,7 @@ import { parseBackupFile } from "@/features/backup/parse";
 import { restoreBackup } from "@/features/backup/restore";
 import { MAX_BACKUP_BYTES } from "@/features/backup/schema";
 import { requireUser } from "@/lib/auth/require-user";
+import { crossSite } from "@/lib/auth/same-origin";
 
 // Spec 10 FR-10.2, FR-10.5, BR-10.2, BR-10.3; task T8.1. `POST /api/import/backup` with the
 // backup file as the body (≤ 5 MB). Replies with JSON:
@@ -17,24 +18,6 @@ const json = (status: number, body: unknown) =>
   Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 const TOO_LARGE = { ok: false, message: "The backup is larger than 5 MB.", path: "" };
-
-/** Browsers always send Origin on a POST; a different host means another site sent it. */
-function crossSite(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  const host = (
-    request.headers.get("x-forwarded-host") ??
-    request.headers.get("host") ??
-    new URL(request.url).host
-  )
-    .split(",")[0]!
-    .trim();
-  try {
-    return new URL(origin).host !== host;
-  } catch {
-    return true;
-  }
-}
 
 export async function POST(request: Request) {
   const user = await requireUser(); // first: its redirect must reach Next.js

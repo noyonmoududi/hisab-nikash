@@ -118,3 +118,6 @@ export function debtTiles(debts: Classified[]): DebtTiles {
     overdue: open.filter((d) => d.info.overdue).length,
   };
 }
+
+/** id of the records list on /debts, controlled by the debt tabs (T8.2 a11y). */
+export const DEBT_LIST_ID = "debt-records";

@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 // POST /api/auth/session body (spec 01, Data & API).
-export const sessionRequestSchema = z.object({
-  idToken: z.string().min(1).max(8192),
-});
+export const sessionRequestSchema = z
+  .object({
+    idToken: z.string().min(1).max(8192),
+  })
+  .strict();
 export type SessionRequest = z.infer<typeof sessionRequestSchema>;
 
 // Email/password form on /login. Firebase enforces the real password rules.

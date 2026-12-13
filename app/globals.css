@@ -51,6 +51,7 @@
   --color-lime-foreground: var(--lime-foreground);
   --color-money-out: var(--money-out);
   --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
   --color-positive: var(--positive);
 
   --radius-sm: calc(var(--radius) * 0.6);
@@ -77,14 +78,15 @@
   --secondary: #e8f1ec;
   --secondary-foreground: #05392a;
   --muted: #f2f5f3;
-  --muted-foreground: #66776e;
+  --muted-foreground: #5c6c63; /* T8.2: #66776e failed WCAG AA 4.5:1 on --background */
   --accent: #e2f2e8;
   --accent-foreground: #05392a;
   --lime: #b8f27c;
   --lime-foreground: #05392a;
   --money-out: #1c2b23;
   --warning: #b97a10;
-  --positive: #0b8a52;
+  --warning-text: #875a0b; /* T8.2: amber text on a warning tint, WCAG AA 4.5:1 */
+  --positive: #097a48; /* T8.2: #0b8a52 was 4.4:1 on white */
   --destructive: #1c2b23;
   --border: #e1e8e3;
   --input: #e1e8e3;
@@ -126,6 +128,7 @@
   --lime-foreground: #05392a;
   --money-out: #c9d6ce;
   --warning: #e0a63a;
+  --warning-text: #e0a63a;
   --positive: #3dd08f;
   --destructive: #c9d6ce;
   --border: #1f3329;
@@ -181,6 +184,15 @@
   }
   .bg-hero {
     background-image: linear-gradient(135deg, #05392a 0%, #0b6b45 55%, #3fa56c 100%);
+  }
+  /* Ledger kind chip (LedgerList): tint of --kind behind text darkened (light) or lightened
+     (dark) so it passes WCAG AA 4.5:1 in both themes (T8.2; the raw kind colours did not). */
+  .kind-chip {
+    background-color: color-mix(in srgb, var(--kind) 13%, transparent);
+    color: color-mix(in srgb, var(--kind) 70%, black);
+  }
+  .dark .kind-chip {
+    color: color-mix(in srgb, var(--kind) 50%, white);
   }
 }
 

@@ -104,7 +104,7 @@ export function DebtCard({ debt, options }: Props) {
         {info.settled ? (
           <Badge className={cn(chip, "bg-accent text-positive")}>Settled</Badge>
         ) : info.overdue && debt.dueDate ? (
-          <Badge data-testid="overdue-chip" className={cn(chip, "bg-destructive text-white")}>
+          <Badge data-testid="overdue-chip" className={cn(chip, "bg-destructive text-card")}>
             Overdue · {shortDay(debt.dueDate, today)}
           </Badge>
         ) : debt.dueDate ? (

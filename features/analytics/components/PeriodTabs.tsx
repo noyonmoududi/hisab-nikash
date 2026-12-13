@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { addMonths, monthName } from "@/lib/domain/budget";
 
 import {
+  ANALYTICS_CONTENT_ID,
   isRangePeriod,
   MIN_MONTH,
   periodQuery,
@@ -89,6 +90,8 @@ export function PeriodTabs({ period, today }: { period: Period; today: string })
             <TabsTrigger
               key={r}
               value={r}
+              // Radix points aria-controls at a TabsContent; the page renders the content.
+              aria-controls={ANALYTICS_CONTENT_ID}
               className="h-auto flex-none rounded-[7px] px-3 py-[5px] text-[13px] font-semibold"
             >
               {RANGE_LABELS[r]}

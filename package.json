@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "test:int": "node scripts/with-test-db.mjs vitest run --config vitest.integration.config.ts",
     "test:e2e": "firebase emulators:exec --only auth --project demo-hisabnikash \"node scripts/with-test-db.mjs playwright test\"",
+    "test:perf": "node scripts/with-test-db.mjs vitest run --config vitest.perf.config.ts",
     "test:e2e:run": "node scripts/with-test-db.mjs playwright test",
     "ai:eval": "node --conditions=react-server --import tsx scripts/ai-eval.ts"
   },
@@ -51,6 +52,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/eslintrc": "^3",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",

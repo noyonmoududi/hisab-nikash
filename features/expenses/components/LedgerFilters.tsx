@@ -230,6 +230,7 @@ function DateFilter({
 }) {
   const [open, setOpen] = useState(false);
   const selected = value ? parseISO(value) : undefined;
+  const shown = selected ? format(selected, "d MMM yyyy") : "Any";
 
   return (
     <div className="flex items-center gap-1.5">
@@ -241,12 +242,11 @@ function DateFilter({
           <Button
             type="button"
             variant="outline"
-            aria-label={`${label} date`}
+            // WCAG 2.5.3: the accessible name includes the visible date (T8.2).
+            aria-label={`${label} date: ${shown}`}
             className="h-9 w-[136px] justify-between bg-card font-normal"
           >
-            <span className={cn(!value && "text-muted-foreground")}>
-              {selected ? format(selected, "d MMM yyyy") : "Any"}
-            </span>
+            <span className={cn(!value && "text-muted-foreground")}>{shown}</span>
             <CalendarIcon className="text-muted-foreground" aria-hidden />
           </Button>
         </PopoverTrigger>

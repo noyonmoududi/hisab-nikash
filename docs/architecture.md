@@ -208,8 +208,8 @@ export type ActionResult<T = void> =
 | --- | --- | --- |
 | NFR-1 | Privacy | Every query scoped by the session's `userId`; no endpoint accepts a user id from the client |
 | NFR-2 | Secrets | `DATABASE_URL`, Firebase Admin creds, `ANTHROPIC_API_KEY` only in server env; only `NEXT_PUBLIC_FIREBASE_*` reach the browser |
-| NFR-3 | Auth security | httpOnly, Secure, SameSite=Lax cookie, 5-day expiry, revocation checked; CSRF covered by Server Actions origin check + SameSite |
-| NFR-4 | Performance | Dashboard TTFB < 500 ms p95 at 10,000 expenses; history uses indexed `LIMIT/OFFSET` |
+| NFR-3 | Auth security | httpOnly, Secure, SameSite=Lax cookie, 5-day expiry, revocation checked; CSRF covered by Server Actions origin check + SameSite; Route Handlers that change state refuse a cross-site `Origin` (`lib/auth/same-origin.ts`), and `POST /api/auth/session` also requires a JSON body (login CSRF) |
+| NFR-4 | Performance | Dashboard TTFB < 500 ms p95 at 10,000 expenses; history uses indexed `LIMIT/OFFSET`. Measured with `pnpm test:perf` (server-side data work per page, 50 sequential runs after warm-up, local PC → Neon `test` branch, 2026-12-13): dashboard p50 181 / p95 333 ms; transactions page 1 p95 232 ms, last page p95 221 ms; analytics p95 170 ms |
 | NFR-5 | Integrity | Multi-row writes in `$transaction`; FK Restrict where deletes need reassignment |
 | NFR-6 | AI cost | 50 AI requests per user per day (configurable), logged in `AiRequest` |
 | NFR-7 | Accessibility | WCAG 2.1 AA; keyboard-operable dialogs; `prefers-reduced-motion` |

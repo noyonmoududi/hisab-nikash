@@ -296,8 +296,8 @@ function LedgerRowItem({
         <p className="flex min-w-0 items-center gap-1 truncate text-[12.5px] text-muted-foreground">
           {!isExpense ? (
             <span
-              className="rounded-full px-2 py-px text-[11.5px] font-semibold whitespace-nowrap"
-              style={{ backgroundColor: `${style.color}22`, color: style.color }}
+              className="kind-chip rounded-full px-2 py-px text-[11.5px] font-semibold whitespace-nowrap"
+              style={{ "--kind": style.color } as React.CSSProperties}
             >
               {KIND_LABELS[row.kind]}
             </span>

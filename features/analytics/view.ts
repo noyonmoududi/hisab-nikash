@@ -209,3 +209,6 @@ export function addRunningInterest(
   }
   return out;
 }
+
+/** id of the analytics content on the page, controlled by the range tabs (T8.2 a11y). */
+export const ANALYTICS_CONTENT_ID = "analytics-content";

@@ -11,6 +11,7 @@ import { aiEnabled, getProvider } from "@/lib/ai";
 import { aiErrorResponse } from "@/lib/ai/errors";
 import { askJson } from "@/lib/ai/run";
 import { requireUser } from "@/lib/auth/require-user";
+import { crossSite } from "@/lib/auth/same-origin";
 import { todayInDhaka } from "@/lib/domain/dates";
 
 // Spec 08 FR-8.1–FR-8.5; task T7.2. `POST /api/ai/quick-add` with `{ text }` → the model reads
@@ -22,6 +23,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {
   const user = await requireUser();
+  if (crossSite(request)) return Response.json({ message: "Not allowed." }, { status: 403 });
   if (!aiEnabled()) return Response.json({ message: "Not found" }, { status: 404 });
 
   let body: unknown;

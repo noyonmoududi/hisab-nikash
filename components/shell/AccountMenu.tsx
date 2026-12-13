@@ -30,7 +30,8 @@ function initials(name: string | null, email: string | null) {
 
 function UserAvatar({ user, className }: { user: AccountUser; className?: string }) {
   return (
-    <Avatar className={className}>
+    // Decorative: the initials are not part of the trigger's name (WCAG 2.5.3, T8.2).
+    <Avatar className={className} aria-hidden>
       {user.photoUrl && <AvatarImage src={user.photoUrl} alt="" referrerPolicy="no-referrer" />}
       <AvatarFallback className="bg-accent text-[11px] font-semibold text-primary">
         {initials(user.name, user.email)}
@@ -66,7 +67,9 @@ export function AccountMenu({ user, variant }: { user: AccountUser; variant: "ca
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="Account menu"
+        // WCAG 2.5.3 label in name (T8.2): the card's name comes from its visible text plus a
+        // screen-reader-only "Account menu"; the icon variant has no text, so it gets a label.
+        aria-label={variant === "icon" ? "Account menu" : undefined}
         className={cn(
           "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
           variant === "card"
@@ -83,6 +86,7 @@ export function AccountMenu({ user, variant }: { user: AccountUser; variant: "ca
                 Signed in · data private to you
               </span>
             </span>
+            <span className="sr-only">Account menu</span>
             <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </>
         )}

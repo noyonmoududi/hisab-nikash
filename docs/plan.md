@@ -148,7 +148,7 @@ Phase 7 is done on the Claude API. Phase 7b adds a local Ollama model without ch
 - [x] **T8.1 Backup, restore, delete all**
   - Read: `docs/specs/10-persistence.md`
   - Done when: AT-10.1 – AT-10.3 pass
-- [ ] **T8.2 Hardening**
+- [x] **T8.2 Hardening**
   - Build: security review (subagent: "find any query without userId, any client import of server code, any secret in client bundles"), accessibility pass (axe in Playwright), performance check with 10,000 seeded expenses
   - Done when: review findings fixed; NFR-4 measured
 - [ ] **T8.3 Deploy to production**

@@ -5,6 +5,7 @@ import { sessionRequestSchema } from "@/features/auth/schema";
 import { adminAuth } from "@/lib/auth/firebase-admin";
 import { ensureUser } from "@/lib/auth/first-sign-in";
 import { getSessionUser } from "@/lib/auth/require-user";
+import { crossSite, isJsonRequest } from "@/lib/auth/same-origin";
 import {
   MAX_ID_TOKEN_AGE_SECONDS,
   SESSION_COOKIE,
@@ -15,11 +16,19 @@ import {
 // Spec 01. This is the one route that runs before a session exists, so POST does not
 // call requireUser(): the verified ID token is the proof of identity here. The user id
 // always comes from the verified token, never from the body (BR-1.1).
+// Login CSRF (T8.2): another site must not be able to sign the browser into the attacker's
+// account, so cross-site requests and non-JSON bodies (a form's text/plain) are refused.
 
 const unauthorized = () =>
   NextResponse.json({ ok: false, message: "Sign-in expired. Try again." }, { status: 401 });
 
 export async function POST(request: Request) {
+  if (crossSite(request)) {
+    return NextResponse.json({ ok: false, message: "Not allowed." }, { status: 403 });
+  }
+  if (!isJsonRequest(request)) {
+    return NextResponse.json({ ok: false, message: "Invalid request" }, { status: 415 });
+  }
   const parsed = sessionRequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ ok: false, message: "Invalid request" }, { status: 400 });
@@ -51,7 +60,10 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true });
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  if (crossSite(request)) {
+    return NextResponse.json({ ok: false, message: "Not allowed." }, { status: 403 });
+  }
   // Sign-out must work even with a dead cookie, so this uses getSessionUser() (the
   // non-redirecting form of requireUser) and always clears the cookie.
   const user = await getSessionUser();

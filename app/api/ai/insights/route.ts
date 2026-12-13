@@ -5,6 +5,7 @@ import { aiErrorResponse } from "@/lib/ai/errors";
 import { streamText } from "@/lib/ai/run";
 import { getAiSnapshot } from "@/lib/ai/snapshot";
 import { requireUser } from "@/lib/auth/require-user";
+import { crossSite } from "@/lib/auth/same-origin";
 import { todayInDhaka } from "@/lib/domain/dates";
 
 // Spec 08 FR-8.8–FR-8.10; task T7.3. `POST /api/ai/insights` → the month's snapshot goes to
@@ -13,6 +14,7 @@ import { todayInDhaka } from "@/lib/domain/dates";
 
 export async function POST(request: Request) {
   const user = await requireUser();
+  if (crossSite(request)) return Response.json({ message: "Not allowed." }, { status: 403 });
   if (!aiEnabled()) return Response.json({ message: "Not found" }, { status: 404 });
 
   try {

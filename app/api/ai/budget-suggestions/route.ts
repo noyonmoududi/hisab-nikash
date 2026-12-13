@@ -12,6 +12,7 @@ import { aiEnabled, getProvider } from "@/lib/ai";
 import { aiErrorResponse } from "@/lib/ai/errors";
 import { askJson } from "@/lib/ai/run";
 import { requireUser } from "@/lib/auth/require-user";
+import { crossSite } from "@/lib/auth/same-origin";
 import { todayInDhaka } from "@/lib/domain/dates";
 
 // Spec 08 FR-8.11–FR-8.14; task T7.3. `POST /api/ai/budget-suggestions` → the last 3 full
@@ -22,8 +23,9 @@ import { todayInDhaka } from "@/lib/domain/dates";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
-export async function POST() {
+export async function POST(request: Request) {
   const user = await requireUser();
+  if (crossSite(request)) return Response.json({ message: "Not allowed." }, { status: 403 });
   if (!aiEnabled()) return Response.json({ message: "Not found" }, { status: 404 });
 
   try {

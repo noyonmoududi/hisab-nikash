@@ -46,7 +46,9 @@ async function suggest(): Promise<{
   status: number;
   body: BudgetSuggestionsResponse & { message?: string };
 }> {
-  const res = await suggestPOST();
+  const res = await suggestPOST(
+    new Request("http://localhost/api/ai/budget-suggestions", { method: "POST" }),
+  );
   return { status: res.status, body: await res.json() };
 }
 
@@ -116,6 +118,18 @@ describe("POST /api/ai/insights", () => {
     process.env.AI_PROVIDER = "anthropic";
     delete process.env.ANTHROPIC_API_KEY;
     expect((await insights()).status).toBe(404);
+  });
+
+  test("T8.2 a cross-site request → 403, no model call, no quota used", async () => {
+    const fake = installFake({ text: "unused" });
+    const res = await insightsPOST(
+      new Request("http://localhost/api/ai/insights", {
+        method: "POST",
+        headers: { origin: "https://evil.example", host: "localhost" },
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(fake.calls).toHaveLength(0);
   });
 });
 

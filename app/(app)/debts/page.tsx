@@ -7,7 +7,14 @@ import { DebtDialog } from "@/features/debts/components/DebtDialog";
 import { DebtTabs } from "@/features/debts/components/DebtTabs";
 import { DebtTiles } from "@/features/debts/components/DebtTiles";
 import { getDebtFormOptions, listDebts } from "@/features/debts/queries";
-import { debtsForTab, debtTiles, kindForTab, parseDebtTab, withInfo } from "@/features/debts/view";
+import {
+  DEBT_LIST_ID,
+  debtsForTab,
+  debtTiles,
+  kindForTab,
+  parseDebtTab,
+  withInfo,
+} from "@/features/debts/view";
 import { requireUser } from "@/lib/auth/require-user";
 
 export const metadata: Metadata = { title: "Lent, borrowed & loans · HisabNikash" };
@@ -47,19 +54,21 @@ export default async function DebtsPage({
 
       <DebtTabs tab={tab} />
 
-      {shown.length === 0 ? (
-        <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
-          {tab === "settled"
-            ? "Nothing settled yet."
-            : "Nothing here. Use + Add record to note money you lent, borrowed, or a loan."}
-        </div>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">
-          {shown.map((debt) => (
-            <DebtCard key={debt.id} debt={debt} options={options} />
-          ))}
-        </div>
-      )}
+      <div id={DEBT_LIST_ID}>
+        {shown.length === 0 ? (
+          <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
+            {tab === "settled"
+              ? "Nothing settled yet."
+              : "Nothing here. Use + Add record to note money you lent, borrowed, or a loan."}
+          </div>
+        ) : (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">
+            {shown.map((debt) => (
+              <DebtCard key={debt.id} debt={debt} options={options} />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
