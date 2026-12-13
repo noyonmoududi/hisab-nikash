@@ -48,6 +48,21 @@ export class AiUnreachableError extends Error {
 }
 
 /**
+ * Every model of the provider is rate limited or out of quota right now (spec 12 FR-12.15).
+ * Like `AiUnreachableError`, it lets the optional fallback provider take over (FR-11.9).
+ */
+export class AiExhaustedError extends Error {
+  constructor(
+    reason: string,
+    /** When the first model is expected to be free again (ms since epoch), if known. */
+    readonly retryAt?: number,
+  ) {
+    super(reason);
+    this.name = "AiExhaustedError";
+  }
+}
+
+/**
  * The model answered, but not with something we can use (refusal, cut off, invalid JSON).
  * `usage` is set when the call itself went through, so it still counts against the quota.
  */
@@ -66,7 +81,9 @@ export type AiFailure = { status: number; message: string };
 /** Maps any error from an AI call to the HTTP status and BR-8.4 message for the client. */
 export function aiFailure(error: unknown): AiFailure {
   if (error instanceof AiQuotaError) return { status: 429, message: AI_MESSAGES.quota };
-  if (error instanceof AiBusyError) return { status: 503, message: AI_MESSAGES.busy };
+  if (error instanceof AiBusyError || error instanceof AiExhaustedError) {
+    return { status: 503, message: AI_MESSAGES.busy };
+  }
   return { status: 502, message: AI_MESSAGES.failed };
 }
 

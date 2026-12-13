@@ -142,6 +142,10 @@ Phase 7 is done on the Claude API. Phase 7b adds a local Ollama model without ch
   - Read: `docs/specs/12-gemini.md`, spec 11 (Architecture)
   - Build: `lib/ai/gemini.ts` (json with `responseJsonSchema`, streaming, tool loop via `runToolLoop`), `AI_PROVIDER=gemini`, `AI_FALLBACK_PROVIDER=gemini`, Settings line (FR-12.10), `.env.example`
   - Done when: AT-12.1 – AT-12.7 pass with a faked SDK client, all Phase 7/7b tests still pass, and the smoke test in spec 12 passes against the real API
+- [ ] **T7.9 Gemini model fallback and quota tracking**
+  - Read: spec 12 (Configuration, Model fallback)
+  - Build: `lib/ai/gemini-quota.ts` (per-model RPM/TPM/RPD, 429 parsing, Pacific-day reset), model chain + backoff in `lib/ai/gemini.ts`, `AiExhaustedError` + provider fallback for a Gemini primary, `GEMINI_FALLBACK_MODELS` / `GEMINI_MODEL_LIMITS`
+  - Done when: AT-12.8 – AT-12.16 pass, all AI tests still pass, and with the real free-tier key a rate-limited model hands over to the next one
 
 ## Phase 8: Data and release
 

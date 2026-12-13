@@ -10,7 +10,14 @@ import {
   type Part,
 } from "@google/genai/web";
 
-import { AiBusyError, AiDisabledError, AiOutputError, AiUnreachableError } from "./errors";
+import {
+  AiBusyError,
+  AiDisabledError,
+  AiExhaustedError,
+  AiOutputError,
+  AiUnreachableError,
+} from "./errors";
+import { configuredLimits, parseModelList, quotaTracker, readQuotaError } from "./gemini-quota";
 import { AiConfigError } from "./ollama-config";
 import {
   systemText,
@@ -27,13 +34,21 @@ import { runToolLoop, textStream, type ToolCall } from "./tool-loop";
 // Spec 12: the Google Gemini adapter, and the only file that imports `@google/genai`.
 // - json: `responseMimeType: application/json` + `responseJsonSchema`, temperature 0 (FR-12.3)
 // - stream / chatWithTools: `generateContentStream`, with the shared tool loop (FR-12.4, 12.5)
-// - 429 / 503 → `AiBusyError`; refused / timed out → `AiUnreachableError` (FR-12.7)
+// - model fallback (FR-12.11–12.16): each call tries the tier's model, then
+//   `GEMINI_FALLBACK_MODELS` in order, skipping models the quota tracker (gemini-quota.ts) says
+//   are full. A 429 benches the model and moves on; 5xx and network errors back off and retry
+//   the same model; anything else fails at once. No model left → `AiExhaustedError`, which the
+//   optional provider fallback takes over (FR-11.9).
 // Imports the SDK's `web` entry (plain fetch): its node entry pulls in node:fs, ws and
 // google-auth-library, which break the edge compile of instrumentation.ts (same as ollama).
 // Tests swap the SDK client with `setGeminiClientForTests`.
 
 export const JSON_TIMEOUT_MS = 30_000;
 export const STREAM_TIMEOUT_MS = 60_000;
+
+/** FR-12.13: backoff for temporary errors (5xx, network), per model. */
+export type RetryPolicy = { retries: number; baseMs: number; maxMs: number };
+export const DEFAULT_RETRY: RetryPolicy = { retries: 2, baseMs: 500, maxMs: 4_000 };
 
 /** The part of the SDK client the adapter uses; the test fake implements the same surface. */
 export type GeminiClient = {
@@ -52,17 +67,27 @@ export function geminiModels(): Record<AiTier, string> {
   return { fast: process.env.GEMINI_MODEL_FAST?.trim() || main, main };
 }
 
+/** FR-12.11: the tier's model first, then `GEMINI_FALLBACK_MODELS` in order, no repeats. */
+export function geminiModelChain(tier: AiTier): string[] {
+  const chain = [geminiModels()[tier], ...parseModelList(process.env.GEMINI_FALLBACK_MODELS)];
+  return [...new Set(chain)];
+}
+
+/** Every Gemini setting; throws `AiConfigError` for a bad one (checked at server start). */
+export function checkGeminiConfig(): void {
+  geminiModels();
+  configuredLimits();
+}
+
 let realClient: GoogleGenAI | undefined;
 let testClient: GeminiClient | null = null;
+let retryPolicy = DEFAULT_RETRY;
 
 function client(): GeminiClient {
   if (testClient) return testClient;
   if (!geminiConfigured()) throw new AiDisabledError();
-  realClient ??= new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
-    // FR-12.7: at most two retries on 429 / 5xx, like the Claude SDK's `maxRetries: 2`.
-    httpOptions: { retryOptions: { attempts: 3, maxDelay: 8 } },
-  });
+  // No SDK retries: a 429 must switch model, and 5xx backoff is ours (FR-12.13).
+  realClient ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   return realClient;
 }
 
@@ -72,6 +97,14 @@ export function setGeminiClientForTests(fake: GeminiClient | null): void {
     throw new Error("setGeminiClientForTests in production");
   }
   testClient = fake;
+}
+
+/** Tests only: a faster backoff (`null` restores the default). */
+export function setGeminiRetryForTests(policy: RetryPolicy | null): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("setGeminiRetryForTests in production");
+  }
+  retryPolicy = policy ?? DEFAULT_RETRY;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -120,6 +153,129 @@ function mapError(error: unknown, call: Call): unknown {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Model fallback (FR-12.11–FR-12.16).
+
+/** What to do after a failed call. */
+type Outcome = "stop" | "switch" | "missing" | "retry" | "fail";
+
+function outcomeOf(error: unknown, call: Call): Outcome {
+  if (call.userSignal?.aborted) return "stop";
+  if (call.timedOut()) return "fail"; // already waited the full timeout: unreachable
+  if (isConnectionError(error)) return "retry";
+  if (!(error instanceof ApiError)) return "fail";
+  if (error.status === 429) return "switch";
+  if (error.status === 404) return "missing"; // the model id doesn't exist (any more)
+  if ([500, 502, 503, 504].includes(error.status)) return "retry";
+  return "fail"; // 400 malformed, 401/403 bad key, …: another model won't help (FR-12.14)
+}
+
+/** Exponential backoff with full jitter. */
+function backoffMs(attempt: number): number {
+  const cap = Math.min(retryPolicy.maxMs, retryPolicy.baseMs * 2 ** attempt);
+  return Math.round(cap / 2 + (Math.random() * cap) / 2);
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}
+
+/** A 404 for a model id: skip it for the rest of the quota day. */
+const missingModel = {
+  scope: "model",
+  window: "day",
+  noAccess: true,
+  detail: "model not found",
+} as const;
+
+function logSkip(model: string, why: string) {
+  console.warn(`AI: Gemini ${model} skipped (${why})`);
+}
+
+type Answered<T> = { model: string; call: Call; value: T };
+/** A model that couldn't take the call: free again at `until`; `project` = all models are out. */
+type Benched = { until: number; project?: string };
+
+/**
+ * One model: `send`, backing off and retrying on temporary errors (FR-12.13). Benches the model
+ * on a 429 or 404 (FR-12.12); throws any other failure (FR-12.14).
+ */
+async function tryModel<T>(
+  model: string,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  send: (model: string, call: Call) => Promise<T>,
+): Promise<Answered<T> | Benched> {
+  const tracker = quotaTracker();
+  for (let attempt = 0; ; attempt++) {
+    const call = openCall(timeoutMs, signal);
+    try {
+      const value = await send(model, call);
+      tracker.recordRequest(model);
+      return { model, call, value };
+    } catch (error) {
+      const outcome = outcomeOf(error, call);
+      if (outcome === "switch") {
+        const hit = readQuotaError(error as ApiError)!;
+        const until = tracker.benchFromError(model, hit);
+        const project = hit.scope === "project" ? hit.detail : undefined;
+        logSkip(model, project ? `project limit: ${project}` : hit.detail);
+        return { until, project };
+      }
+      if (outcome === "missing") {
+        logSkip(model, "model not found");
+        return { until: tracker.benchFromError(model, missingModel) };
+      }
+      if (outcome !== "retry" || attempt >= retryPolicy.retries) throw mapError(error, call);
+      if (!(error instanceof TypeError)) tracker.recordRequest(model); // it reached Google
+      await sleep(backoffMs(attempt), signal);
+    }
+  }
+}
+
+/**
+ * Runs `send` on the first model of `chain` that is free, moving on when a model is out of
+ * quota (FR-12.11). Returns the model that answered and the call (for the stream that
+ * follows). No model left → `AiExhaustedError` (FR-12.15).
+ */
+async function withModels<T>(
+  chain: string[],
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  send: (model: string, call: Call) => Promise<T>,
+): Promise<Answered<T>> {
+  const tracker = quotaTracker();
+  let retryAt: number | undefined;
+  const earliest = (until: number) => (retryAt = Math.min(retryAt ?? until, until));
+
+  for (const model of chain) {
+    const free = tracker.check(model);
+    if (!free.ok) {
+      earliest(free.until);
+      continue;
+    }
+    // Models are tried one after another, never in parallel: each try spends quota.
+    const result = await tryModel(model, timeoutMs, signal, send);
+    if ("value" in result) return result;
+    earliest(result.until);
+    if (result.project) {
+      throw new AiExhaustedError(`Gemini project quota used up (${result.project})`, retryAt);
+    }
+  }
+  throw new AiExhaustedError(`All Gemini models are rate limited (${chain.join(", ")})`, retryAt);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Request and response shapes.
 
 function contentsOf(messages: ChatMessage[]): Content[] {
@@ -162,6 +318,11 @@ function usageOf(response: GenerateContentResponse | undefined, model: string): 
   };
 }
 
+/** FR-12.12: a call's tokens count towards the model's tokens per minute. */
+function recordTokens(usage: AiUsage) {
+  quotaTracker().recordTokens(usage.model, usage.inputTokens + usage.outputTokens);
+}
+
 /** Why a reply can't be used (blocked or cut off), or `undefined` when it is fine. */
 function unusable(response: GenerateContentResponse): string | undefined {
   const blocked = response.promptFeedback?.blockReason;
@@ -171,26 +332,29 @@ function unusable(response: GenerateContentResponse): string | undefined {
   return `finishReason ${reason}`;
 }
 
-/** One streamed model call: text as it arrives, then every part and the final usage. */
+/**
+ * One streamed model call on the first free model of `chain`: text as it arrives, then every
+ * part, the usage and the model that answered. A model switch can only happen before the
+ * first chunk (a 429 comes back when the request opens).
+ */
 function openStream(
-  model: string,
+  chain: string[],
   contents: Content[],
   cfg: (call: Call) => GenerateContentConfig,
   userSignal: AbortSignal | undefined,
 ) {
-  const call = openCall(STREAM_TIMEOUT_MS, userSignal);
   const parts: Part[] = [];
+  let model = chain[0]!;
   let last: GenerateContentResponse | undefined;
 
   async function* text(): AsyncGenerator<string> {
+    const opened = await withModels(chain, STREAM_TIMEOUT_MS, userSignal, (m, call) =>
+      client().models.generateContentStream({ model: m, contents, config: cfg(call) }),
+    );
+    model = opened.model;
     let finished = false;
     try {
-      const stream = await client().models.generateContentStream({
-        model,
-        contents,
-        config: cfg(call),
-      });
-      for await (const chunk of stream) {
+      for await (const chunk of opened.value) {
         last = chunk;
         const chunkParts = partsOf(chunk);
         parts.push(...chunkParts);
@@ -199,16 +363,17 @@ function openStream(
       }
       finished = true;
     } catch (error) {
-      throw mapError(error, call);
+      throw mapError(error, opened.call);
     } finally {
-      if (!finished) call.stop(); // the reader stopped early: end the HTTP request too
+      if (!finished) opened.call.stop(); // the reader stopped early: end the HTTP request too
+      if (last) recordTokens(usageOf(last, model));
     }
   }
 
   return {
     text: text(),
     /** After `text` is drained. Usage metadata is cumulative, so the last chunk has the total. */
-    finish: () => ({ parts, usage: usageOf(last, model) }),
+    finish: () => ({ parts, usage: usageOf(last, model), model }),
   };
 }
 
@@ -216,24 +381,24 @@ export const geminiProvider: AiProvider = {
   name: "gemini",
 
   async json(opts: JsonRequest) {
-    const model = geminiModels()[opts.tier];
-    const call = openCall(JSON_TIMEOUT_MS, opts.signal);
-    let response: GenerateContentResponse;
-    try {
-      response = await client().models.generateContent({
-        model,
-        contents: [{ role: "user", parts: [{ text: opts.user }] }],
-        config: {
-          ...config(opts, call),
-          temperature: 0,
-          responseMimeType: "application/json",
-          responseJsonSchema: opts.schema,
-        },
-      });
-    } catch (error) {
-      throw mapError(error, call);
-    }
+    const { model, value: response } = await withModels(
+      geminiModelChain(opts.tier),
+      JSON_TIMEOUT_MS,
+      opts.signal,
+      (m, call) =>
+        client().models.generateContent({
+          model: m,
+          contents: [{ role: "user", parts: [{ text: opts.user }] }],
+          config: {
+            ...config(opts, call),
+            temperature: 0,
+            responseMimeType: "application/json",
+            responseJsonSchema: opts.schema,
+          },
+        }),
+    );
     const usage = usageOf(response, model);
+    recordTokens(usage);
 
     const problem = unusable(response);
     if (problem) throw new AiOutputError(problem, usage);
@@ -245,10 +410,10 @@ export const geminiProvider: AiProvider = {
   },
 
   stream(opts: StreamRequest) {
-    const model = geminiModels()[opts.tier];
-    return textStream(model, async function* (track) {
+    const chain = geminiModelChain(opts.tier);
+    return textStream(chain[0]!, async function* (track) {
       const round = openStream(
-        model,
+        chain,
         contentsOf(opts.messages),
         (call) => config(opts, call),
         opts.signal,
@@ -259,7 +424,7 @@ export const geminiProvider: AiProvider = {
   },
 
   chatWithTools(opts: ToolChatRequest) {
-    const model = geminiModels().main;
+    const chain = geminiModelChain("main");
     const tools = [
       {
         functionDeclarations: opts.tools.map((t) => ({
@@ -273,16 +438,19 @@ export const geminiProvider: AiProvider = {
     let lastParts: Part[] = [];
     /** The model's own call ids (optional in Gemini), by tool-call index. */
     let lastIds: (string | undefined)[] = [];
+    /** Later rounds prefer the model that answered the last one (its thought signatures). */
+    let lastModel: string | undefined;
 
     return runToolLoop({
-      model,
+      model: chain[0]!,
       tools: opts.tools,
       maxRounds: opts.maxRounds,
       signal: opts.signal,
       driver: {
         next() {
+          const order = lastModel ? [lastModel, ...chain.filter((m) => m !== lastModel)] : chain;
           const round = openStream(
-            model,
+            order,
             [...contents],
             (call) => ({ ...config(opts, call), tools }),
             opts.signal,
@@ -290,8 +458,9 @@ export const geminiProvider: AiProvider = {
           return {
             text: round.text,
             async finish() {
-              const { parts, usage } = round.finish();
+              const { parts, usage, model } = round.finish();
               lastParts = parts;
+              lastModel = model;
               const calls = parts.flatMap((p) => (p.functionCall?.name ? [p.functionCall] : []));
               lastIds = calls.map((c) => c.id);
               const toolCalls: ToolCall[] = calls.map((c, i) => ({

@@ -1,8 +1,9 @@
-import type {
-  FinishReason,
-  GenerateContentParameters,
-  GenerateContentResponse,
-  Part,
+import {
+  ApiError,
+  type FinishReason,
+  type GenerateContentParameters,
+  type GenerateContentResponse,
+  type Part,
 } from "@google/genai/web";
 
 import type { GeminiClient } from "@/lib/ai/gemini";
@@ -117,3 +118,57 @@ export function fakeGeminiClient(script: FakeGeminiReply[]): FakeGemini {
 
   return { client: { models } as unknown as GeminiClient, calls };
 }
+
+/**
+ * A 429 as the SDK throws it: `ApiError` whose message is Google's JSON error body, with a
+ * QuotaFailure violation and, optionally, RetryInfo (spec 12 FR-12.12).
+ * `perModel: false` makes it a project-wide limit (no model dimension in the quota id).
+ */
+export function quotaError(opts: {
+  model?: string;
+  window: "Minute" | "Day";
+  retryDelay?: string;
+  perModel?: boolean;
+  quotaValue?: string;
+}): ApiError {
+  const perModel = opts.perModel ?? true;
+  const quotaId = perModel
+    ? `GenerateRequestsPer${opts.window}PerProjectPerModel-FreeTier`
+    : `GenerateRequestsPer${opts.window}PerProject-FreeTier`;
+  const details: unknown[] = [
+    {
+      "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+      violations: [
+        {
+          quotaMetric: "generativelanguage.googleapis.com/generate_content_free_tier_requests",
+          quotaId,
+          quotaDimensions: perModel
+            ? { location: "global", model: opts.model ?? "some-model" }
+            : { location: "global" },
+          quotaValue: opts.quotaValue ?? "5",
+        },
+      ],
+    },
+  ];
+  if (opts.retryDelay) {
+    details.push({
+      "@type": "type.googleapis.com/google.rpc.RetryInfo",
+      retryDelay: opts.retryDelay,
+    });
+  }
+  return new ApiError({
+    status: 429,
+    message: JSON.stringify({
+      error: {
+        code: 429,
+        message: "You exceeded your current quota.",
+        status: "RESOURCE_EXHAUSTED",
+        details,
+      },
+    }),
+  });
+}
+
+/** Any other HTTP error from the API. */
+export const apiError = (status: number) =>
+  new ApiError({ status, message: JSON.stringify({ error: { code: status, message: "error" } }) });
