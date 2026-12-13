@@ -145,7 +145,7 @@ Phase 7 is done on the Claude API. Phase 7b adds a local Ollama model without ch
 
 ## Phase 8: Data and release
 
-- [ ] **T8.1 Backup, restore, delete all**
+- [x] **T8.1 Backup, restore, delete all**
   - Read: `docs/specs/10-persistence.md`
   - Done when: AT-10.1 – AT-10.3 pass
 - [ ] **T8.2 Hardening**

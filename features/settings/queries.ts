@@ -116,3 +116,15 @@ export async function getOptionLists(userId: string): Promise<OptionLists> {
       .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" })),
   };
 }
+
+/** Spec 06 FR-6.9 / spec 10 Data card: any `isDemo` row, so the card offers "Remove example data". */
+export async function hasDemoData(userId: string): Promise<boolean> {
+  const where = { userId, isDemo: true };
+  const found = await Promise.all([
+    prisma.expense.findFirst({ where, select: { id: true } }),
+    prisma.budget.findFirst({ where, select: { id: true } }),
+    prisma.goal.findFirst({ where, select: { id: true } }),
+    prisma.debt.findFirst({ where, select: { id: true } }),
+  ]);
+  return found.some(Boolean);
+}

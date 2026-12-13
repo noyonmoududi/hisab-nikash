@@ -71,3 +71,6 @@ export const createPersonInput = z.object({ name: personName }).strict();
 export const renamePersonInput = z.object({ id: optionId, name: personName }).strict();
 export const deleteOptionInput = z.object({ id: optionId, moveToId: optionId.optional() }).strict();
 export const deletePersonInput = z.object({ id: optionId }).strict();
+
+/** Spec 10 FR-10.4: the word the user types to confirm "Delete all data". */
+export const DELETE_ALL_WORD = "DELETE";

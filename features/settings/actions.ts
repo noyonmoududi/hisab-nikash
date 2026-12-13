@@ -21,6 +21,7 @@ import {
 } from "./example-data";
 
 import {
+  DELETE_ALL_WORD,
   alreadyExistsMessage,
   createCategoryInput,
   createMethodInput,
@@ -590,6 +591,42 @@ export async function removeExampleData(): Promise<ActionResult<ExampleDataCount
           budgets: budgets.count,
           goals: goals.count,
           debts: debts.count,
+        },
+      };
+    }),
+  );
+}
+
+// ---------- Delete all data ----------
+// Spec 10 FR-10.4: expenses, budgets (with their overrides), goals (with entries), debts (with
+// payments) and people go in one transaction; settings, categories and methods stay. The
+// dialog asks the user to type DELETE; the server checks the word too.
+
+export type DeleteAllCounts = ExampleDataCounts & { people: number };
+
+export async function deleteAllData(confirmWord: unknown): Promise<ActionResult<DeleteAllCounts>> {
+  const user = await requireUser();
+  const userId = user.id;
+  if (confirmWord !== DELETE_ALL_WORD) {
+    return { ok: false, message: `Type ${DELETE_ALL_WORD} to confirm.` };
+  }
+
+  return guarded("deleteAllData", userId, null, () =>
+    prisma.$transaction(async (tx): Promise<ActionResult<DeleteAllCounts>> => {
+      const where = { userId };
+      const expenses = await tx.expense.deleteMany({ where });
+      const budgets = await tx.budget.deleteMany({ where }); // overrides cascade
+      const goals = await tx.goal.deleteMany({ where }); // entries cascade
+      const debts = await tx.debt.deleteMany({ where }); // payments cascade
+      const people = await tx.person.deleteMany({ where });
+      return {
+        ok: true,
+        data: {
+          expenses: expenses.count,
+          budgets: budgets.count,
+          goals: goals.count,
+          debts: debts.count,
+          people: people.count,
         },
       };
     }),

@@ -2,17 +2,19 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoriesCard } from "@/features/settings/components/CategoriesCard";
+import { DataCard } from "@/features/settings/components/DataCard";
 import { GeneralSettingsForm } from "@/features/settings/components/GeneralSettingsForm";
 import { MethodsCard } from "@/features/settings/components/MethodsCard";
 import { PeopleCard } from "@/features/settings/components/PeopleCard";
 import { SettingsPanel } from "@/features/settings/components/SettingsPanel";
-import { getOptionLists, getSettings } from "@/features/settings/queries";
+import { getOptionLists, getSettings, hasDemoData } from "@/features/settings/queries";
 import { aiModelLabel } from "@/lib/ai";
 import { requireUser } from "@/lib/auth/require-user";
 
 export const metadata: Metadata = { title: "Settings · HisabNikash" };
 
-// Spec 09; tasks T3.1 (General) and T3.2 (option lists). Spec 10 adds the Data card.
+// Spec 09; tasks T3.1 (General) and T3.2 (option lists). Spec 10 / T8.1: the Data card
+// (backup, restore, example data, delete all) is a full-width third row.
 // Spec 11 FR-11.10: a read-only "AI model" line under General says where AI requests go.
 // Layout from the design prototype: two `.grid.two` rows of panels,
 // General | Payment methods, then Expense categories | People & lenders.
@@ -21,7 +23,11 @@ const ROW = "grid grid-cols-1 gap-3.5 min-[901px]:grid-cols-[minmax(0,1.5fr)_min
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [settings, lists] = await Promise.all([getSettings(user.id), getOptionLists(user.id)]);
+  const [settings, lists, hasDemo] = await Promise.all([
+    getSettings(user.id),
+    getOptionLists(user.id),
+    hasDemoData(user.id),
+  ]);
   const methods = lists.methods.map(({ id, name }) => ({ id, name }));
   const aiModel = aiModelLabel();
 
@@ -51,6 +57,8 @@ export default async function SettingsPage() {
         <CategoriesCard categories={lists.categories} />
         <PeopleCard people={lists.people} />
       </div>
+
+      <DataCard hasDemo={hasDemo} />
     </div>
   );
 }
