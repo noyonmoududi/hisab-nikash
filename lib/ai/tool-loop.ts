@@ -22,8 +22,7 @@ export const TOO_MANY_ROUNDS = "I couldn't finish looking that up. Try asking a 
 
 /**
  * Wraps a generator as an `AiTextStream`. `track` adds a call's usage; `usage()` resolves with
- * the total once the generator ends, also when it fails or the reader stops early. The total
- * names the model of the latest call (`model` until then): a provider may switch models.
+ * the total once the generator ends, also when it fails or the reader stops early.
  */
 export function textStream(
   model: string,
@@ -36,7 +35,7 @@ export function textStream(
   async function* run(): AsyncGenerator<string> {
     try {
       yield* body((usage) => {
-        total = { ...addUsage(total, usage), model: usage.model };
+        total = addUsage(total, usage);
       });
     } finally {
       resolve(total);

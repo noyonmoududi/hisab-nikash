@@ -4,15 +4,15 @@ import { anthropicConfigured, anthropicProvider } from "./anthropic";
 import { AiDisabledError } from "./errors";
 import { fakeProvider } from "./fake";
 import { withFallback } from "./fallback";
-import { checkGeminiConfig, geminiConfigured, geminiProvider } from "./gemini";
+import { geminiConfigured, geminiModels, geminiProvider } from "./gemini";
 import { checkOllamaHealth, ollamaHealth, ollamaProvider } from "./ollama";
 import { AiConfigError, ollamaConfig } from "./ollama-config";
 import type { AiProvider } from "./provider";
 
 // Spec 11 Architecture: `getProvider()` picks the AI provider from `AI_PROVIDER` (anthropic by
-// default; gemini is spec 12). Feature code and route handlers use this, never an SDK. For Ollama
-// it also checks the settings (BR-11.2) and honours the dev-start health check (FR-11.8). For
-// Ollama and Gemini it wraps the optional fallback provider (FR-11.9, FR-12.15). A bad setting throws `AiConfigError`; `startAi()` (instrumentation.ts)
+// default; gemini is spec 12). Feature code and route handlers use this, never an SDK. For Ollama it also checks
+// the settings (BR-11.2), honours the dev-start health check (FR-11.8) and wraps the optional
+// fallback (FR-11.9). A bad setting throws `AiConfigError`; `startAi()` (instrumentation.ts)
 // surfaces it when the server starts.
 
 export type AiProviderName = AiProvider["name"];
@@ -31,27 +31,13 @@ export function aiProviderName(): AiProviderName {
   return value as AiProviderName;
 }
 
-/** Primaries that may have a fallback, and the fallbacks each accepts (besides `fake`). */
-const FALLBACKS: Partial<Record<AiProviderName, readonly AiProviderName[]>> = {
-  ollama: ["anthropic", "gemini"],
-  gemini: ["anthropic", "ollama"],
-};
-
 /**
- * `AI_FALLBACK_PROVIDER` (FR-11.9, FR-12.9, FR-12.15): with Ollama as primary `anthropic` or
- * `gemini`; with Gemini as primary `anthropic` or `ollama`; `fake` in tests. Ignored for other
- * primaries. Throws when the fallback itself isn't usable.
+ * `AI_FALLBACK_PROVIDER` (FR-11.9, FR-12.9): empty, `anthropic`, `gemini`, or `fake` in tests.
+ * Only used when the primary is Ollama, and only when that fallback itself is usable.
  */
 function fallbackProvider(): AiProvider | null {
   const value = process.env.AI_FALLBACK_PROVIDER?.trim().toLowerCase();
-  const primary = aiProviderName();
-  const allowed = FALLBACKS[primary];
-  if (!value || !allowed) return null;
-  if (value !== "fake" && !allowed.includes(value as AiProviderName)) {
-    throw new AiConfigError(
-      `AI_FALLBACK_PROVIDER for ${primary} must be empty or one of ${allowed.join(", ")} (got "${value}")`,
-    );
-  }
+  if (!value || aiProviderName() !== "ollama") return null;
   switch (value) {
     case "anthropic":
       if (!anthropicConfigured()) {
@@ -62,18 +48,17 @@ function fallbackProvider(): AiProvider | null {
       if (!geminiConfigured()) {
         throw new AiConfigError("AI_FALLBACK_PROVIDER=gemini needs GEMINI_API_KEY");
       }
-      checkGeminiConfig(); // FR-12.9: throws without GEMINI_MODEL_MAIN
+      geminiModels(); // FR-12.9: throws without GEMINI_MODEL_MAIN
       return geminiProvider;
-    case "ollama":
-      ollamaConfig(); // BR-11.2
-      return ollamaProvider;
     case "fake":
       if (process.env.NODE_ENV === "production") {
         throw new AiConfigError("AI_FALLBACK_PROVIDER=fake is for tests only");
       }
       return fakeProvider;
     default:
-      return null; // unreachable: checked against FALLBACKS above
+      throw new AiConfigError(
+        `AI_FALLBACK_PROVIDER must be empty, anthropic or gemini (got "${value}")`,
+      );
   }
 }
 
@@ -89,16 +74,11 @@ function ollamaUsable(): boolean {
   return true;
 }
 
-/** FR-12.2: on with an API key; a key with a bad Gemini setting is a configuration error. */
+/** FR-12.2: on with an API key; a key without `GEMINI_MODEL_MAIN` is a configuration error. */
 function geminiUsable(): boolean {
   if (!geminiConfigured()) return false;
-  checkGeminiConfig();
+  geminiModels();
   return true;
-}
-
-function withOptionalFallback(primary: AiProvider): AiProvider {
-  const fallback = fallbackProvider();
-  return fallback ? withFallback(primary, fallback) : primary;
 }
 
 /** BR-8.5: AI features exist only when the configured provider can be used. */
@@ -123,31 +103,21 @@ export function getProvider(): AiProvider {
       return anthropicProvider;
     case "gemini":
       if (!geminiUsable()) throw new AiDisabledError();
-      return withOptionalFallback(geminiProvider);
+      return geminiProvider;
     case "fake":
       return fakeProvider;
     case "ollama": {
       if (!ollamaUsable()) throw new AiDisabledError("The Ollama models are not available");
-      return withOptionalFallback(ollamaProvider);
+      const fallback = fallbackProvider();
+      return fallback ? withFallback(ollamaProvider, fallback) : ollamaProvider;
     }
   }
 }
 
-/** Where a fallback sends requests, for the Settings line. */
-function fallbackLabel(): string | null {
-  const fallback = fallbackProvider();
-  if (!fallback) return null;
-  switch (fallback.name) {
-    case "anthropic":
-      return "Claude (cloud)";
-    case "gemini":
-      return "Gemini (cloud)";
-    case "ollama":
-      return `${ollamaConfig().models.main} (local, Ollama)`;
-    case "fake":
-      return "test model";
-  }
-}
+const FALLBACK_LABELS: Partial<Record<AiProviderName, string>> = {
+  anthropic: "Claude (cloud)",
+  gemini: "Gemini (cloud)",
+};
 
 /**
  * FR-11.10, FR-12.10: where AI requests go, for the read-only line in Settings. `null` when AI is off.
@@ -158,16 +128,16 @@ export function aiModelLabel(): string | null {
   switch (aiProviderName()) {
     case "anthropic":
       return "Claude (cloud)";
-    case "gemini": {
-      const where = fallbackLabel();
-      return where ? `Gemini (cloud); ${where} if Gemini is out of quota` : "Gemini (cloud)";
-    }
+    case "gemini":
+      return "Gemini (cloud)";
     case "fake":
       return "Test model (fake)";
     case "ollama": {
       const label = `${ollamaConfig().models.main} (local, Ollama)`;
-      const where = fallbackLabel();
-      return where ? `${label}; ${where} if Ollama is down` : label;
+      const fallback = fallbackProvider();
+      if (!fallback) return label;
+      const where = FALLBACK_LABELS[fallback.name] ?? "test model";
+      return `${label}; ${where} if Ollama is down`;
     }
   }
 }
@@ -178,14 +148,7 @@ export function aiModelLabel(): string | null {
  */
 export async function startAi(): Promise<void> {
   const name = aiProviderName();
-  if (name === "gemini") {
-    geminiUsable();
-    const fallback = fallbackProvider();
-    if (fallback?.name === "ollama" && process.env.NODE_ENV === "development") {
-      await checkOllamaHealth();
-    }
-    return;
-  }
+  if (name === "gemini") geminiUsable();
   if (name !== "ollama") return;
   ollamaConfig();
   fallbackProvider();

@@ -5,27 +5,16 @@ import { POST as chatPOST } from "@/app/api/ai/chat/route";
 import { POST as insightsPOST } from "@/app/api/ai/insights/route";
 import { POST as quickAddPOST } from "@/app/api/ai/quick-add/route";
 import { aiEnabled, aiModelLabel, getProvider, startAi } from "@/lib/ai";
-import {
-  AI_MESSAGES,
-  AiBusyError,
-  AiDisabledError,
-  AiExhaustedError,
-  AiOutputError,
-  AiUnreachableError,
-} from "@/lib/ai/errors";
-import { fakeProvider } from "@/lib/ai/fake";
-import { geminiProvider, setGeminiClientForTests, setGeminiRetryForTests } from "@/lib/ai/gemini";
-import { quotaTracker } from "@/lib/ai/gemini-quota";
+import { AiBusyError, AiDisabledError, AiOutputError, AiUnreachableError } from "@/lib/ai/errors";
+import { geminiProvider, setGeminiClientForTests } from "@/lib/ai/gemini";
 import { systemPrompt } from "@/lib/ai/prompts";
 import type { AiTextStream, ToolDef } from "@/lib/ai/provider";
 import { MAX_TOOL_ROUNDS, TOO_MANY_ROUNDS } from "@/lib/ai/tool-loop";
 
 import { testDb } from "../../helpers/db";
 import {
-  apiError,
   FAKE_GEMINI_TOKENS,
   fakeGeminiClient,
-  quotaError,
   type FakeGeminiReply,
 } from "../../helpers/fake-gemini";
 import { actAs, seedUser } from "../helpers";
@@ -64,13 +53,10 @@ beforeEach(() => {
   vi.stubEnv("GEMINI_API_KEY", "test-key");
   vi.stubEnv("GEMINI_MODEL_FAST", FAST);
   vi.stubEnv("GEMINI_MODEL_MAIN", MAIN);
-  quotaTracker().reset();
-  setGeminiRetryForTests({ retries: 2, baseMs: 1, maxMs: 2 });
 });
 
 afterEach(() => {
   setGeminiClientForTests(null);
-  setGeminiRetryForTests(null);
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
@@ -154,25 +140,18 @@ describe("geminiProvider.json (FR-12.3)", () => {
     }
   });
 
-  test("AT-12.5 429 on the only model → AiExhaustedError; 503 after retries → AiBusyError; fetch failed after retries → AiUnreachableError; others pass through", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+  test("AT-12.5 429 and 503 → AiBusyError; fetch failed → AiUnreachableError; others pass through", async () => {
     const boom = new ApiError({ message: "bad request", status: 400 });
-    const sdk = installSdk(
-      { error: quotaError({ model: FAST, window: "Minute" }) },
-      { error: apiError(503) },
-      { error: apiError(503) },
-      { error: apiError(503) },
-      { error: new TypeError("fetch failed") },
-      { error: new TypeError("fetch failed") },
+    installSdk(
+      { error: new ApiError({ message: "quota", status: 429 }) },
+      { error: new ApiError({ message: "overloaded", status: 503 }) },
       { error: new TypeError("fetch failed") },
       { error: boom },
     );
-    await expect(geminiProvider.json(jsonRequest)).rejects.toBeInstanceOf(AiExhaustedError);
-    quotaTracker().reset();
+    await expect(geminiProvider.json(jsonRequest)).rejects.toBeInstanceOf(AiBusyError);
     await expect(geminiProvider.json(jsonRequest)).rejects.toBeInstanceOf(AiBusyError);
     await expect(geminiProvider.json(jsonRequest)).rejects.toBeInstanceOf(AiUnreachableError);
     await expect(geminiProvider.json(jsonRequest)).rejects.toBe(boom);
-    expect(sdk.calls).toHaveLength(8);
   });
 
   test("a request the user stopped is not reported as a provider failure", async () => {
@@ -432,285 +411,5 @@ describe("routes with AI_PROVIDER=gemini (BR-12.1)", () => {
     expect(await testDb.aiRequest.findMany({ where: { userId: user.id } })).toMatchObject([
       { feature: "chat", model: MAIN, inputTokens: 240, outputTokens: 60 },
     ]);
-  });
-});
-
-describe("model fallback (FR-12.11 – FR-12.16)", () => {
-  const FB1 = "gemini-test-fb1";
-  const FB2 = "gemini-test-fb2";
-  const ok: FakeGeminiReply = { json: { ok: true } };
-  const models = (sdk: ReturnType<typeof installSdk>) => sdk.calls.map((c) => c.params.model);
-  const T = Date.parse("2026-12-13T10:00:00Z"); // 02:00 Pacific
-  let warn: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
-    vi.stubEnv("GEMINI_FALLBACK_MODELS", `${FB1}, ${FB2}`);
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(T);
-    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  });
-
-  test("without GEMINI_FALLBACK_MODELS only the tier's model is used (backward compatible)", async () => {
-    vi.stubEnv("GEMINI_FALLBACK_MODELS", "");
-    const sdk = installSdk({ error: quotaError({ model: FAST, window: "Minute" }) });
-    await expect(geminiProvider.json(jsonRequest)).rejects.toBeInstanceOf(AiExhaustedError);
-    expect(models(sdk)).toEqual([FAST]);
-  });
-
-  test("AT-12.8 a 429 on the primary switches to the next model; the benched one is skipped next time", async () => {
-    const sdk = installSdk(
-      { error: quotaError({ model: FAST, window: "Minute", retryDelay: "30s" }) },
-      ok,
-      ok,
-    );
-
-    const first = await geminiProvider.json(jsonRequest);
-    const second = await geminiProvider.json(jsonRequest);
-
-    expect(first.usage.model).toBe(FB1);
-    expect(second.usage.model).toBe(FB1);
-    expect(models(sdk)).toEqual([FAST, FB1, FB1]); // FAST not called again while benched
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`${FAST} skipped`)));
-  });
-
-  test("AT-12.9 a benched model is used again once its quota resets", async () => {
-    const sdk = installSdk(
-      { error: quotaError({ model: FAST, window: "Minute", retryDelay: "30s" }) },
-      ok,
-      ok,
-      { error: quotaError({ model: FAST, window: "Day" }) },
-      ok,
-      ok,
-      ok,
-    );
-    await geminiProvider.json(jsonRequest); // FAST 429 → FB1
-
-    vi.setSystemTime(T + 30_000);
-    expect((await geminiProvider.json(jsonRequest)).usage.model).toBe(FAST); // recovered
-
-    // A daily 429 benches FAST until midnight Pacific (08:00 UTC in December).
-    await geminiProvider.json(jsonRequest); // FAST 429 → FB1
-    vi.setSystemTime(Date.parse("2026-12-14T07:59:00Z"));
-    expect((await geminiProvider.json(jsonRequest)).usage.model).toBe(FB1);
-    vi.setSystemTime(Date.parse("2026-12-14T08:00:00Z"));
-    expect((await geminiProvider.json(jsonRequest)).usage.model).toBe(FAST);
-    expect(models(sdk)).toEqual([FAST, FB1, FAST, FAST, FB1, FB1, FAST]);
-  });
-
-  test("AT-12.10 local RPM, TPM and RPD limits skip a model before Google refuses it", async () => {
-    // RPM: 1 request/minute on FAST.
-    vi.stubEnv("GEMINI_MODEL_LIMITS", `${FAST}=1/-/-`);
-    let sdk = installSdk(ok, ok, ok);
-    await geminiProvider.json(jsonRequest);
-    await geminiProvider.json(jsonRequest);
-    vi.setSystemTime(T + 60_000);
-    await geminiProvider.json(jsonRequest);
-    expect(models(sdk)).toEqual([FAST, FB1, FAST]);
-
-    // TPM: one fake call uses 150 tokens.
-    quotaTracker().reset();
-    vi.stubEnv("GEMINI_MODEL_LIMITS", `${FAST}=-/100/-`);
-    sdk = installSdk(ok, ok);
-    await geminiProvider.json(jsonRequest);
-    await geminiProvider.json(jsonRequest);
-    expect(models(sdk)).toEqual([FAST, FB1]);
-
-    // RPD: 2 requests/day on FAST, tracked separately from FB1's.
-    quotaTracker().reset();
-    vi.stubEnv("GEMINI_MODEL_LIMITS", `${FAST}=-/-/2,${FB1}=-/-/1`);
-    sdk = installSdk(ok, ok, ok, ok);
-    for (let i = 0; i < 4; i++) await geminiProvider.json(jsonRequest);
-    expect(models(sdk)).toEqual([FAST, FAST, FB1, FB2]);
-  });
-
-  test("AT-12.11 temporary errors back off exponentially on the same model, then succeed", async () => {
-    setGeminiRetryForTests({ retries: 2, baseMs: 20, maxMs: 1_000 });
-    const sdk = installSdk({ error: apiError(503) }, { error: apiError(500) }, ok);
-
-    const started = performance.now();
-    const result = await geminiProvider.json(jsonRequest);
-
-    expect(result.usage.model).toBe(FAST);
-    expect(models(sdk)).toEqual([FAST, FAST, FAST]); // never switched
-    // Delays with full jitter: 10–20 ms, then 20–40 ms.
-    expect(performance.now() - started).toBeGreaterThanOrEqual(29);
-  });
-
-  test("AT-12.12 a bad key, a malformed request or any other error never switches model", async () => {
-    for (const status of [400, 401, 403, 500]) {
-      quotaTracker().reset();
-      const replies: FakeGeminiReply[] =
-        status === 500 ? [{ error: new Error("unexpected") }] : [{ error: apiError(status) }];
-      const sdk = installSdk(...replies);
-      const error = await geminiProvider.json(jsonRequest).catch((e: unknown) => e);
-      expect(error).not.toBeInstanceOf(AiExhaustedError);
-      expect(models(sdk)).toEqual([FAST]);
-    }
-    // …and does not bench the model.
-    const sdk = installSdk(ok);
-    await geminiProvider.json(jsonRequest);
-    expect(models(sdk)).toEqual([FAST]);
-  });
-
-  test("a model id Google doesn't know (404) is skipped for the day", async () => {
-    const sdk = installSdk({ error: apiError(404) }, ok, ok);
-    await geminiProvider.json(jsonRequest);
-    await geminiProvider.json(jsonRequest);
-    expect(models(sdk)).toEqual([FAST, FB1, FB1]);
-  });
-
-  test("AT-12.13 a project-wide 429 stops at once: other models share that quota", async () => {
-    const sdk = installSdk({
-      error: quotaError({ window: "Minute", perModel: false, retryDelay: "40s" }),
-    });
-
-    const error = await geminiProvider.json(jsonRequest).catch((e: unknown) => e);
-
-    expect(error).toBeInstanceOf(AiExhaustedError);
-    expect((error as AiExhaustedError).retryAt).toBe(T + 40_000);
-    expect(models(sdk)).toEqual([FAST]);
-    // Every model stays benched until then, without calling Google.
-    await expect(geminiProvider.json({ ...jsonRequest, tier: "main" })).rejects.toBeInstanceOf(
-      AiExhaustedError,
-    );
-    expect(sdk.calls).toHaveLength(1);
-  });
-
-  test("AT-12.14 every model exhausted → AiExhaustedError with the earliest reset; routes say 'busy'", async () => {
-    const user = await seedUser("gem-exhausted");
-    actAs(user);
-    const sdk = installSdk(
-      { error: quotaError({ model: FAST, window: "Minute", retryDelay: "50s" }) },
-      { error: quotaError({ model: FB1, window: "Minute", retryDelay: "20s" }) },
-      { error: quotaError({ model: FB2, window: "Day" }) },
-    );
-
-    const error = await geminiProvider.json(jsonRequest).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(AiExhaustedError);
-    expect((error as AiExhaustedError).retryAt).toBe(T + 20_000);
-    expect(models(sdk)).toEqual([FAST, FB1, FB2]);
-
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await quickAddPOST(
-      new Request("http://localhost/api/ai/quick-add", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: "lunch 250" }),
-      }),
-    );
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ message: AI_MESSAGES.busy });
-    expect(sdk.calls).toHaveLength(3); // all still benched: no new calls
-  });
-
-  test("AT-12.15 every model exhausted → the provider fallback takes over; logged", async () => {
-    vi.stubEnv("AI_FALLBACK_PROVIDER", "fake");
-    installSdk(
-      { error: quotaError({ model: FAST, window: "Day" }) },
-      { error: quotaError({ model: FB1, window: "Day" }) },
-      { error: quotaError({ model: FB2, window: "Day" }) },
-    );
-    fakeProvider.script({ json: { ok: true } }, { text: "From the fallback." });
-
-    const provider = getProvider();
-    expect(provider.name).toBe("gemini");
-    expect(await provider.json(jsonRequest)).toMatchObject({
-      data: { ok: true },
-      usage: { model: "fake-fast" },
-    });
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/gemini out of quota.*using fake/));
-
-    // Streams fall back too (MAIN was never tried, but FB1/FB2 are benched; MAIN 429s now).
-    setGeminiClientForTests(
-      fakeGeminiClient([{ error: quotaError({ model: MAIN, window: "Day" }) }]).client,
-    );
-    const stream = provider.stream({
-      tier: "main",
-      system: systemPrompt("Rules."),
-      messages: [{ role: "user", content: "hi" }],
-    });
-    expect(await drain(stream)).toBe("From the fallback.");
-    expect((await stream.usage()).model).toBe("fake-main");
-  });
-
-  test("never falls back to another provider on a non-quota error", async () => {
-    vi.stubEnv("AI_FALLBACK_PROVIDER", "fake");
-    installSdk({ error: apiError(400) });
-    await expect(getProvider().json(jsonRequest)).rejects.toBeInstanceOf(ApiError);
-    expect(fakeProvider.calls).toHaveLength(0);
-  });
-
-  test("AT-12.16 streaming switches model before the first chunk and logs the model that answered", async () => {
-    const sdk = installSdk(
-      { error: quotaError({ model: MAIN, window: "Minute" }) },
-      { text: "From the fallback model." },
-    );
-    const stream = geminiProvider.stream({
-      tier: "main",
-      system: systemPrompt("Rules."),
-      messages: [{ role: "user", content: "hi" }],
-    });
-
-    expect(await drain(stream)).toBe("From the fallback model.");
-    expect(models(sdk)).toEqual([MAIN, FB1]);
-    expect(await stream.usage()).toEqual({
-      inputTokens: FAKE_GEMINI_TOKENS.input,
-      outputTokens: FAKE_GEMINI_TOKENS.output,
-      model: FB1,
-    });
-  });
-
-  test("chat: a 429 in a later tool round switches model; the history goes along", async () => {
-    const tools: ToolDef[] = [
-      {
-        name: "get_overview",
-        description: "Overview.",
-        inputSchema: { type: "object", properties: {} },
-        run: async () => ({ content: '{"spent":370}', isError: false }),
-      },
-    ];
-    const sdk = installSdk(
-      { functionCalls: [{ name: "get_overview", args: {} }] },
-      { error: quotaError({ model: MAIN, window: "Minute" }) },
-      { functionCalls: [{ name: "get_overview", args: {} }] },
-      { text: "You spent ৳370." },
-    );
-
-    const stream = geminiProvider.chatWithTools({
-      system: systemPrompt("Rules."),
-      messages: [{ role: "user", content: "food?" }],
-      tools,
-      maxRounds: MAX_TOOL_ROUNDS,
-    });
-
-    expect(await drain(stream)).toBe("You spent ৳370.");
-    // Round 2 moves to FB1; round 3 stays on FB1 (the model that answered last).
-    expect(models(sdk)).toEqual([MAIN, MAIN, FB1, FB1]);
-    expect((sdk.calls[2]!.params.contents as Content[]).map((c) => c.role)).toEqual([
-      "user",
-      "model",
-      "user",
-    ]);
-    expect((await stream.usage()).model).toBe(FB1);
-  });
-
-  test("Settings names the provider fallback; bad settings are configuration errors", () => {
-    vi.stubEnv("AI_FALLBACK_PROVIDER", "anthropic");
-    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
-    expect(aiModelLabel()).toBe("Gemini (cloud); Claude (cloud) if Gemini is out of quota");
-
-    vi.stubEnv("AI_FALLBACK_PROVIDER", "ollama");
-    vi.stubEnv("OLLAMA_BASE_URL", "http://localhost:11434");
-    vi.stubEnv("OLLAMA_MODEL_MAIN", "qwen3.5:4b");
-    expect(aiModelLabel()).toBe(
-      "Gemini (cloud); qwen3.5:4b (local, Ollama) if Gemini is out of quota",
-    );
-
-    vi.stubEnv("AI_FALLBACK_PROVIDER", "gemini");
-    expect(() => getProvider()).toThrow(/AI_FALLBACK_PROVIDER for gemini must be/);
-
-    vi.stubEnv("AI_FALLBACK_PROVIDER", "");
-    vi.stubEnv("GEMINI_MODEL_LIMITS", "gemini-3.8-flash=5/250000");
-    expect(() => aiEnabled()).toThrow(/GEMINI_MODEL_LIMITS/);
   });
 });

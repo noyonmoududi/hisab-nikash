@@ -1,22 +1,17 @@
 import "server-only";
 
-import { AiExhaustedError, AiUnreachableError } from "./errors";
+import { AiUnreachableError } from "./errors";
 import type { AiProvider, AiTextStream, AiUsage } from "./provider";
 
 // Spec 11 FR-11.9: with `AI_FALLBACK_PROVIDER` set, a request the primary provider can't reach
-// (connection refused, timeout), or one it can't serve because every model is out of quota
-// (spec 12 FR-12.15), is retried once on the fallback, and the switch is logged.
+// (connection refused, timeout) is retried once on the fallback, and the switch is logged.
 // Anything else (bad output, validation, busy, a stopped request) is never retried elsewhere.
 // A stream falls back only if it failed before sending any text.
 
-/** The failures the fallback takes over; anything else is the primary's answer. */
-function canFallBack(error: unknown): error is AiUnreachableError | AiExhaustedError {
-  return error instanceof AiUnreachableError || error instanceof AiExhaustedError;
-}
-
-function logSwitch(primary: AiProvider, fallback: AiProvider, error: Error) {
-  const why = error instanceof AiExhaustedError ? "out of quota" : "unreachable";
-  console.warn(`AI: ${primary.name} ${why} (${error.message}); using ${fallback.name} instead`);
+function logSwitch(primary: AiProvider, fallback: AiProvider, error: AiUnreachableError) {
+  console.warn(
+    `AI: ${primary.name} unreachable (${error.message}); using ${fallback.name} instead`,
+  );
 }
 
 function fallbackStream(
@@ -39,7 +34,7 @@ function fallbackStream(
         }
         return;
       } catch (error) {
-        if (sent || !canFallBack(error)) throw error;
+        if (sent || !(error instanceof AiUnreachableError)) throw error;
         logSwitch(primary, fallback, error);
       }
       active = open(fallback);
@@ -63,7 +58,7 @@ export function withFallback(primary: AiProvider, fallback: AiProvider): AiProvi
       try {
         return await primary.json(opts);
       } catch (error) {
-        if (!canFallBack(error)) throw error;
+        if (!(error instanceof AiUnreachableError)) throw error;
         logSwitch(primary, fallback, error);
         return fallback.json(opts);
       }

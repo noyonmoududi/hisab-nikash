@@ -56,7 +56,7 @@ So: Ollama is the development (and optional self-hosted) provider; Claude API re
 | `OLLAMA_API_KEY` | (empty locally) | Bearer token when Ollama sits behind an auth proxy |
 | `OLLAMA_KEEP_ALIVE` | `10m` | How long Ollama keeps the model loaded |
 | `OLLAMA_NUM_CTX` | `16384` | Context window sent as `options.num_ctx` (Ollama's own default of 4096 silently cuts long prompts) |
-| `AI_FALLBACK_PROVIDER` | (empty), `anthropic` or `gemini` | Optional: retry once on this provider if the primary is down (with Gemini as primary: `anthropic` or `ollama`, spec 12) |
+| `AI_FALLBACK_PROVIDER` | (empty) or `anthropic` | Optional: retry once on this provider if the primary is down |
 
 Model choice: pick models from the Ollama library that support **tools** and **structured outputs** and handle Bangla/Banglish reasonably. Record the exact model tags you tested in `.env.example` and in `docs/ai-eval.md` (see Quality evaluation). Pull them first: `ollama pull <model>`.
 
@@ -107,7 +107,7 @@ export function getProvider(): AiProvider; // reads AI_PROVIDER; returns anthrop
 | FR-11.6 | Usage: map `prompt_eval_count` → `inputTokens`, `eval_count` → `outputTokens`; log to `AiRequest` with `model = 'ollama:<tag>'` |
 | FR-11.7 | Timeouts: 60 s for JSON, 120 s for streams (local models are slower), honour `AbortSignal` |
 | FR-11.8 | Health check: `GET ${OLLAMA_BASE_URL}/api/tags` at startup in development; if the configured models are missing, log "Run: ollama pull <model>" and set `aiEnabled=false` (spec 08 BR-8.5) |
-| FR-11.9 | If `AI_FALLBACK_PROVIDER` is set and Ollama is unreachable (connection refused, timeout), retry the same request once on the fallback and log the switch; never fall back on validation failures. The same wrapper serves Gemini as primary, where every model being out of quota also triggers it (spec 12 FR-12.15) |
+| FR-11.9 | If `AI_FALLBACK_PROVIDER` is set and Ollama is unreachable (connection refused, timeout), retry the same request once on the fallback and log the switch; never fall back on validation failures |
 | FR-11.10 | Settings shows a read-only line "AI model: Claude (cloud)" or "AI model: <tag> (local, Ollama)" so the user knows where data goes |
 
 ## Prompt adjustments for local models
