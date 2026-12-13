@@ -72,7 +72,7 @@ export type ToolChatRequest = CallOptions & {
 };
 
 export interface AiProvider {
-  name: "anthropic" | "ollama" | "fake";
+  name: "anthropic" | "ollama" | "gemini" | "fake";
   /**
    * Structured output. `data` is parsed JSON, not yet validated. Throws `AiOutputError` (with
    * the usage) when the model answered with something that isn't JSON.

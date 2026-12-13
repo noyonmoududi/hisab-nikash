@@ -11,7 +11,8 @@ import { ollamaProvider } from "@/lib/ai/ollama";
 
 // Spec 11 AT-11.1 and the T7.5 "done when": `getProvider()` picks the provider from
 // `AI_PROVIDER`; the spec 08 AI tests run on the fake provider (tests/integration/setup.ts);
-// and no app file outside lib/ai/anthropic.ts imports the Anthropic SDK.
+// and no app file outside lib/ai/anthropic.ts imports the Anthropic SDK (nor outside
+// lib/ai/gemini.ts the Gemini SDK, spec 12 AT-12.7).
 
 afterEach(() => {
   delete process.env.ANTHROPIC_API_KEY;
@@ -76,14 +77,18 @@ describe("AT-11.1 no SDK in features", () => {
     });
   }
 
-  test("only lib/ai/anthropic.ts imports @anthropic-ai/sdk", () => {
-    const importers = SOURCE_DIRS.flatMap((d) => sourceFiles(join(root, d)))
-      .filter((file) =>
-        /from\s+["']@anthropic-ai\/sdk|import\(["']@anthropic-ai\/sdk/.test(
-          readFileSync(file, "utf8"),
-        ),
-      )
+  function importersOf(pkg: string): string[] {
+    const pattern = new RegExp(`from\\s+["']${pkg}|import\\(["']${pkg}`);
+    return SOURCE_DIRS.flatMap((d) => sourceFiles(join(root, d)))
+      .filter((file) => pattern.test(readFileSync(file, "utf8")))
       .map((file) => relative(root, file).split(sep).join("/"));
-    expect(importers).toEqual(["lib/ai/anthropic.ts"]);
+  }
+
+  test("only lib/ai/anthropic.ts imports @anthropic-ai/sdk", () => {
+    expect(importersOf("@anthropic-ai/sdk")).toEqual(["lib/ai/anthropic.ts"]);
+  });
+
+  test("AT-12.7 only lib/ai/gemini.ts imports @google/genai", () => {
+    expect(importersOf("@google/genai")).toEqual(["lib/ai/gemini.ts"]);
   });
 });

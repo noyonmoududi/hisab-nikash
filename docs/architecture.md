@@ -52,7 +52,7 @@ Next.js on Vercel (server)
 | Database | PostgreSQL on Neon (branches per environment) | 16 |
 | ORM | Prisma Client + Prisma Migrate | 6.x |
 | Auth | Firebase Authentication + Firebase Admin (session cookies) | firebase 11, firebase-admin 13 |
-| AI | Provider interface: Claude API via `@anthropic-ai/sdk` (default) or local Ollama via `ollama` npm client (spec 11); server-side only | latest |
+| AI | Provider interface: Claude API via `@anthropic-ai/sdk` (default), local Ollama via `ollama` npm client (spec 11), or Google Gemini via `@google/genai` (spec 12); server-side only | latest |
 | Testing | Vitest, Playwright, Firebase Auth Emulator, Neon `test` branch | — |
 | Tooling | pnpm, ESLint, Prettier, GitHub Actions | — |
 
@@ -231,7 +231,7 @@ export type ActionResult<T = void> =
 | ADR-8 | Spending only | Product decision | No balance metrics |
 | ADR-9 | "Not counted" flags | Track pre-existing debts/savings | Two concepts to explain |
 | ADR-10 | Filters in URL | Shareable, server-rendered | More plumbing |
-| ADR-11 | AI behind a provider interface (Claude API or local Ollama) | Run AI locally for privacy and zero cost in development; swap without touching features | Local models are slower and weaker at Banglish; needs an evaluation set and the confirm step |
+| ADR-11 | AI behind a provider interface (Claude API, local Ollama, or Google Gemini) | Run AI locally for privacy and zero cost in development; swap without touching features | Local models are slower and weaker at Banglish; needs an evaluation set and the confirm step |
 
 ## Feature specs (build order)
 

@@ -4,19 +4,20 @@ import { anthropicConfigured, anthropicProvider } from "./anthropic";
 import { AiDisabledError } from "./errors";
 import { fakeProvider } from "./fake";
 import { withFallback } from "./fallback";
+import { geminiConfigured, geminiModels, geminiProvider } from "./gemini";
 import { checkOllamaHealth, ollamaHealth, ollamaProvider } from "./ollama";
 import { AiConfigError, ollamaConfig } from "./ollama-config";
 import type { AiProvider } from "./provider";
 
 // Spec 11 Architecture: `getProvider()` picks the AI provider from `AI_PROVIDER` (anthropic by
-// default). Feature code and route handlers use this, never an SDK. For Ollama it also checks
+// default; gemini is spec 12). Feature code and route handlers use this, never an SDK. For Ollama it also checks
 // the settings (BR-11.2), honours the dev-start health check (FR-11.8) and wraps the optional
 // fallback (FR-11.9). A bad setting throws `AiConfigError`; `startAi()` (instrumentation.ts)
 // surfaces it when the server starts.
 
 export type AiProviderName = AiProvider["name"];
 
-const NAMES: readonly AiProviderName[] = ["anthropic", "ollama", "fake"];
+const NAMES: readonly AiProviderName[] = ["anthropic", "ollama", "gemini", "fake"];
 
 /** `AI_PROVIDER`, default `anthropic`. Anything else is a configuration error. */
 export function aiProviderName(): AiProviderName {
@@ -31,8 +32,8 @@ export function aiProviderName(): AiProviderName {
 }
 
 /**
- * `AI_FALLBACK_PROVIDER` (FR-11.9): empty, `anthropic`, or `fake` in tests. Only used when the
- * primary is Ollama, and only when that fallback itself is usable.
+ * `AI_FALLBACK_PROVIDER` (FR-11.9, FR-12.9): empty, `anthropic`, `gemini`, or `fake` in tests.
+ * Only used when the primary is Ollama, and only when that fallback itself is usable.
  */
 function fallbackProvider(): AiProvider | null {
   const value = process.env.AI_FALLBACK_PROVIDER?.trim().toLowerCase();
@@ -43,13 +44,21 @@ function fallbackProvider(): AiProvider | null {
         throw new AiConfigError("AI_FALLBACK_PROVIDER=anthropic needs ANTHROPIC_API_KEY");
       }
       return anthropicProvider;
+    case "gemini":
+      if (!geminiConfigured()) {
+        throw new AiConfigError("AI_FALLBACK_PROVIDER=gemini needs GEMINI_API_KEY");
+      }
+      geminiModels(); // FR-12.9: throws without GEMINI_MODEL_MAIN
+      return geminiProvider;
     case "fake":
       if (process.env.NODE_ENV === "production") {
         throw new AiConfigError("AI_FALLBACK_PROVIDER=fake is for tests only");
       }
       return fakeProvider;
     default:
-      throw new AiConfigError(`AI_FALLBACK_PROVIDER must be empty or anthropic (got "${value}")`);
+      throw new AiConfigError(
+        `AI_FALLBACK_PROVIDER must be empty, anthropic or gemini (got "${value}")`,
+      );
   }
 }
 
@@ -65,11 +74,20 @@ function ollamaUsable(): boolean {
   return true;
 }
 
+/** FR-12.2: on with an API key; a key without `GEMINI_MODEL_MAIN` is a configuration error. */
+function geminiUsable(): boolean {
+  if (!geminiConfigured()) return false;
+  geminiModels();
+  return true;
+}
+
 /** BR-8.5: AI features exist only when the configured provider can be used. */
 export function aiEnabled(): boolean {
   switch (aiProviderName()) {
     case "anthropic":
       return anthropicConfigured();
+    case "gemini":
+      return geminiUsable();
     case "fake":
       return true;
     case "ollama":
@@ -83,6 +101,9 @@ export function getProvider(): AiProvider {
     case "anthropic":
       if (!anthropicConfigured()) throw new AiDisabledError();
       return anthropicProvider;
+    case "gemini":
+      if (!geminiUsable()) throw new AiDisabledError();
+      return geminiProvider;
     case "fake":
       return fakeProvider;
     case "ollama": {
@@ -93,8 +114,13 @@ export function getProvider(): AiProvider {
   }
 }
 
+const FALLBACK_LABELS: Partial<Record<AiProviderName, string>> = {
+  anthropic: "Claude (cloud)",
+  gemini: "Gemini (cloud)",
+};
+
 /**
- * FR-11.10: where AI requests go, for the read-only line in Settings. `null` when AI is off.
+ * FR-11.10, FR-12.10: where AI requests go, for the read-only line in Settings. `null` when AI is off.
  * Example: "Claude (cloud)", "qwen3:8b (local, Ollama)".
  */
 export function aiModelLabel(): string | null {
@@ -102,24 +128,28 @@ export function aiModelLabel(): string | null {
   switch (aiProviderName()) {
     case "anthropic":
       return "Claude (cloud)";
+    case "gemini":
+      return "Gemini (cloud)";
     case "fake":
       return "Test model (fake)";
     case "ollama": {
       const label = `${ollamaConfig().models.main} (local, Ollama)`;
       const fallback = fallbackProvider();
       if (!fallback) return label;
-      const where = fallback.name === "anthropic" ? "Claude (cloud)" : "test model";
+      const where = FALLBACK_LABELS[fallback.name] ?? "test model";
       return `${label}; ${where} if Ollama is down`;
     }
   }
 }
 
 /**
- * Server start (instrumentation.ts): throws `AiConfigError` for a refused setting (BR-11.2),
- * and in development checks that Ollama has the configured models (FR-11.8).
+ * Server start (instrumentation.ts): throws `AiConfigError` for a refused setting (BR-11.2,
+ * FR-12.2), and in development checks that Ollama has the configured models (FR-11.8).
  */
 export async function startAi(): Promise<void> {
-  if (aiProviderName() !== "ollama") return;
+  const name = aiProviderName();
+  if (name === "gemini") geminiUsable();
+  if (name !== "ollama") return;
   ollamaConfig();
   fallbackProvider();
   if (process.env.NODE_ENV === "development") await checkOllamaHealth();

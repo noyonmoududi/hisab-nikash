@@ -78,6 +78,10 @@ async function main() {
     const health = await checkOllamaHealth();
     if (health.state !== "ok") throw new Error(`Ollama is not ready (${health.state})`);
   }
+  if (providerName === "gemini") {
+    const { geminiModels } = await import("@/lib/ai/gemini");
+    model = geminiModels().fast;
+  }
   const ai = getProvider();
 
   const named = (names: string[]) => names.map((name) => ({ id: name, name }));

@@ -136,6 +136,13 @@ Phase 7 is done on the Claude API. Phase 7b adds a local Ollama model without ch
   - Done when: a model meets the accuracy targets and its tag is recorded in `.env.example`
   - Status: eval tooling done; `qwen3.5:4b` on the LAN PC did not meet the targets (timeouts, see `docs/ai-eval.md`), so quick add stays on Claude. Re-run `pnpm ai:eval` when a faster model or host is available.
 
+## Phase 7c: Google Gemini provider (added; keeps Claude and Ollama as is)
+
+- [ ] **T7.8 Gemini adapter**
+  - Read: `docs/specs/12-gemini.md`, spec 11 (Architecture)
+  - Build: `lib/ai/gemini.ts` (json with `responseJsonSchema`, streaming, tool loop via `runToolLoop`), `AI_PROVIDER=gemini`, `AI_FALLBACK_PROVIDER=gemini`, Settings line (FR-12.10), `.env.example`
+  - Done when: AT-12.1 – AT-12.7 pass with a faked SDK client, all Phase 7/7b tests still pass, and the smoke test in spec 12 passes against the real API
+
 ## Phase 8: Data and release
 
 - [ ] **T8.1 Backup, restore, delete all**
