@@ -211,3 +211,34 @@ test("AT-2.5 Lending filter → Download CSV: header + only lending rows", async
       .sort(),
   ).toEqual(["Lent", "Received back"]);
 });
+
+test("T2.2 mobile: filters hide behind a Filters button that shows the active count", async ({
+  page,
+  user,
+}) => {
+  const options = await seedOptions(user.id);
+  await seedExpenses(user.id, options, 3);
+  await page.setViewportSize({ width: 360, height: 760 });
+
+  await page.goto("/transactions");
+  const toggle = page.getByRole("button", { name: /^Filters/ });
+  const type = page.getByRole("combobox", { name: "Type" });
+  // Search stays visible; the other fields start hidden.
+  await expect(page.getByRole("searchbox", { name: "Search" })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(type).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "Date range" })).toBeHidden();
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(type).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Date range" })).toBeVisible();
+
+  await type.click();
+  await page.getByRole("option", { name: "Expenses" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("kind") === "expense");
+  await expect(toggle).toHaveAccessibleName("Filters 1 active");
+
+  await toggle.click();
+  await expect(type).toBeHidden();
+});

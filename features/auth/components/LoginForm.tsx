@@ -27,6 +27,8 @@ import { emailSignInSchema, emailSignUpSchema, resetPasswordSchema } from "@/fea
 import { authErrorCode, authErrorMessage } from "@/lib/auth/auth-errors";
 import { firebaseAuth } from "@/lib/auth/firebase-client";
 
+import { GoogleIcon } from "./GoogleIcon";
+
 // Spec 01, sign-in flow steps 1–6.
 
 class SessionError extends Error {}
@@ -131,7 +133,7 @@ export function LoginForm({ next }: { next: string }) {
           disabled={busy !== null}
           onClick={google}
         >
-          {busy === "google" ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          {busy === "google" ? <Loader2 className="animate-spin" aria-hidden /> : <GoogleIcon />}
           Continue with Google
         </Button>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
-import { CalendarIcon, Search } from "lucide-react";
+import { CalendarIcon, ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
@@ -33,6 +33,8 @@ import { KIND_FILTER_GROUPS, KIND_LABELS } from "../kinds";
 
 // Spec 02 UI › Filters bar; FR-2.5, FR-2.6, FR-2.8, BR-2.5. The URL is the state: every
 // change replaces the search params (dropping `page`) and the server page re-renders.
+// Mobile (< md): only the search box shows; a "Filters" button (with a count of the active
+// filters) opens the rest. From md up every field is always visible.
 
 const ALL = "all"; // Radix Select items can't have an empty value.
 const SEARCH_DEBOUNCE_MS = 300;
@@ -94,6 +96,11 @@ export function LedgerFilters({ filters, categories, methods, today }: Props) {
   }
 
   const active = FILTER_KEYS.some((k) => Boolean(filters[k])) || q.trim() !== "";
+  // Filters behind the mobile toggle (search stays visible); from and to count as one.
+  const hiddenCount =
+    [filters.kind, filters.category, filters.method].filter(Boolean).length +
+    (filters.from || filters.to ? 1 : 0);
+  const [open, setOpen] = useState(false);
 
   return (
     <div
@@ -119,71 +126,116 @@ export function LedgerFilters({ filters, categories, methods, today }: Props) {
           />
         </div>
 
-        <Select
-          value={filters.kind ?? ALL}
-          onValueChange={(v) => apply({ kind: v === ALL ? null : v })}
+        <Button
+          type="button"
+          variant={open || hiddenCount > 0 ? "secondary" : "outline"}
+          className="h-9 gap-1.5 bg-card md:hidden"
+          aria-expanded={open}
+          aria-controls="ledger-filter-fields ledger-filter-dates"
+          onClick={() => setOpen((o) => !o)}
         >
-          <SelectTrigger aria-label="Type" className="h-9 w-[160px] bg-card">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All types</SelectItem>
-            <SelectItem value="expense">Expenses</SelectItem>
-            {KIND_FILTER_GROUPS.map((g) => (
-              <SelectGroup key={g.label}>
-                <SelectLabel>{g.label}</SelectLabel>
-                <SelectItem value={`g:${g.label}`}>{g.all}</SelectItem>
-                {g.kinds.map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {KIND_LABELS[k]}
+          <SlidersHorizontal aria-hidden />
+          Filters
+          {hiddenCount > 0 ? (
+            <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
+              {hiddenCount}
+              <span className="sr-only"> active</span>
+            </span>
+          ) : null}
+          <ChevronDown className={cn("transition-transform", open && "rotate-180")} aria-hidden />
+        </Button>
+
+        {/* On md+ this wrapper disappears (`contents`) so the selects sit in the search row. */}
+        <div
+          id="ledger-filter-fields"
+          className={cn(
+            "w-full flex-col gap-2 md:contents",
+            open ? "flex animate-in fade-in-0 slide-in-from-top-1" : "hidden",
+          )}
+        >
+          <div className="flex flex-wrap gap-2 md:contents">
+            <Select
+              value={filters.kind ?? ALL}
+              onValueChange={(v) => apply({ kind: v === ALL ? null : v })}
+            >
+              <SelectTrigger
+                aria-label="Type"
+                className="h-9 w-[160px] bg-card max-md:min-w-[140px] max-md:flex-1"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All types</SelectItem>
+                <SelectItem value="expense">Expenses</SelectItem>
+                {KIND_FILTER_GROUPS.map((g) => (
+                  <SelectGroup key={g.label}>
+                    <SelectLabel>{g.label}</SelectLabel>
+                    <SelectItem value={`g:${g.label}`}>{g.all}</SelectItem>
+                    {g.kinds.map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {KIND_LABELS[k]}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={categories.some((c) => c.id === filters.category) ? filters.category : ALL}
+              onValueChange={(v) => apply({ category: v === ALL ? null : v })}
+            >
+              <SelectTrigger
+                aria-label="Category"
+                className="h-9 w-[160px] bg-card max-md:min-w-[140px] max-md:flex-1"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All categories</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    <span
+                      aria-hidden
+                      className="size-2.5 rounded-full"
+                      style={{ backgroundColor: c.color }}
+                    />
+                    {c.name}
                   </SelectItem>
                 ))}
-              </SelectGroup>
-            ))}
-          </SelectContent>
-        </Select>
+              </SelectContent>
+            </Select>
 
-        <Select
-          value={categories.some((c) => c.id === filters.category) ? filters.category : ALL}
-          onValueChange={(v) => apply({ category: v === ALL ? null : v })}
-        >
-          <SelectTrigger aria-label="Category" className="h-9 w-[160px] bg-card">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All categories</SelectItem>
-            {categories.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                <span
-                  aria-hidden
-                  className="size-2.5 rounded-full"
-                  style={{ backgroundColor: c.color }}
-                />
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={methods.some((m) => m.id === filters.method) ? filters.method : ALL}
-          onValueChange={(v) => apply({ method: v === ALL ? null : v })}
-        >
-          <SelectTrigger aria-label="Payment method" className="h-9 w-[150px] bg-card">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All methods</SelectItem>
-            {methods.map((m) => (
-              <SelectItem key={m.id} value={m.id}>
-                {m.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <Select
+              value={methods.some((m) => m.id === filters.method) ? filters.method : ALL}
+              onValueChange={(v) => apply({ method: v === ALL ? null : v })}
+            >
+              <SelectTrigger
+                aria-label="Payment method"
+                className="h-9 w-[150px] bg-card max-md:min-w-[140px] max-md:flex-1"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All methods</SelectItem>
+                {methods.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        id="ledger-filter-dates"
+        className={cn(
+          "flex-wrap items-center gap-2 md:flex",
+          open ? "flex animate-in fade-in-0 slide-in-from-top-1" : "hidden",
+        )}
+      >
         <Select value={preset} onValueChange={choosePreset}>
           <SelectTrigger aria-label="Date range" className="h-9 w-[150px] bg-card">
             <SelectValue />
