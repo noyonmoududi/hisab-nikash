@@ -151,7 +151,7 @@ Phase 7 is done on the Claude API. Phase 7b adds a local Ollama model without ch
 - [x] **T8.2 Hardening**
   - Build: security review (subagent: "find any query without userId, any client import of server code, any secret in client bundles"), accessibility pass (axe in Playwright), performance check with 10,000 seeded expenses
   - Done when: review findings fixed; NFR-4 measured
-- [ ] **T8.3 Deploy to production**
+- [x] **T8.3 Deploy to production**
   - Read: `docs/specs/10-persistence.md` ("Neon setup", step 6)
   - Build: Vercel project with Neon `main` pooled + direct URLs, `prisma migrate deploy` in the build step, Firebase authorised domains, Sentry
   - Done when: AT-10.5 passes on `main`; production sign-in, add expense and AI quick add work end to end
