@@ -1,22 +1,24 @@
 import {
-  ArrowDownUp,
-  ChartNoAxesColumn,
-  ChartPie,
-  LayoutDashboard,
-  Lock,
-  Maximize2,
+  ChartColumn,
+  HandCoins,
+  House,
+  PiggyBank,
+  ReceiptText,
   Settings,
   Sparkles,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
-// One list for the desktop rail and the mobile bottom nav (T1.2). Labels and icons follow
-// the design prototype: main sections up top, Settings pinned to the rail footer
-// (and the mobile top bar).
+// One list for the desktop rail and the mobile bottom nav (T1.2): main sections up top,
+// Settings pinned to the rail footer (and the mobile top bar). Labels follow the design
+// prototype; icons were swapped for ones that say what each section holds.
 
 export type NavItem = {
   href: string;
   label: string;
+  /** Short name shown under the icon in the mobile bottom nav (≈ 45 px per tab). */
+  short: string;
   icon: LucideIcon;
   section: "main" | "footer";
   /** AI feature: hidden when AI is off (spec 08 BR-8.5). */
@@ -24,14 +26,27 @@ export type NavItem = {
 };
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, section: "main" },
-  { href: "/transactions", label: "Transactions", icon: ArrowDownUp, section: "main" },
-  { href: "/budgets", label: "Budgets", icon: ChartPie, section: "main" },
-  { href: "/savings", label: "Savings", icon: Lock, section: "main" },
-  { href: "/debts", label: "Lent & loans", icon: Maximize2, section: "main" },
-  { href: "/analytics", label: "Analytics", icon: ChartNoAxesColumn, section: "main" },
-  { href: "/assistant", label: "AI assistant", icon: Sparkles, section: "main", ai: true },
-  { href: "/settings", label: "Settings", icon: Settings, section: "footer" },
+  { href: "/dashboard", label: "Dashboard", short: "Home", icon: House, section: "main" },
+  {
+    href: "/transactions",
+    label: "Transactions",
+    short: "History",
+    icon: ReceiptText,
+    section: "main",
+  },
+  { href: "/budgets", label: "Budgets", short: "Budgets", icon: Wallet, section: "main" },
+  { href: "/savings", label: "Savings", short: "Savings", icon: PiggyBank, section: "main" },
+  { href: "/debts", label: "Lent & loans", short: "Loans", icon: HandCoins, section: "main" },
+  { href: "/analytics", label: "Analytics", short: "Stats", icon: ChartColumn, section: "main" },
+  {
+    href: "/assistant",
+    label: "AI assistant",
+    short: "AI",
+    icon: Sparkles,
+    section: "main",
+    ai: true,
+  },
+  { href: "/settings", label: "Settings", short: "Settings", icon: Settings, section: "footer" },
 ];
 
 export const MAIN_NAV: readonly NavItem[] = NAV_ITEMS.filter((i) => i.section === "main");
