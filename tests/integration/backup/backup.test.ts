@@ -122,6 +122,7 @@ async function richData(user: SeededUser) {
       countsInTotals: false,
       ratePct: "11",
       tenureMonths: 24,
+      interestMethod: "REDUCING",
       methodId: user.methods.Bank ?? null,
       payments: {
         create: [{ userId, amount: "9322", date: day("2026-09-18"), methodId: user.methods.Cash! }],
@@ -201,6 +202,7 @@ async function snapshot(userId: string) {
         d.countsInTotals,
         d.ratePct?.toFixed(2) ?? null,
         d.tenureMonths,
+        d.interestMethod,
         d.isDemo,
         sort(d.payments.map((p) => [p.amount.toFixed(2), iso(p.date), name(p.method), p.note])),
       ]),
@@ -574,6 +576,7 @@ describe("POST /api/import/backup (FR-10.2)", () => {
           false,
           "11.00",
           24,
+          "FLAT", // v0 backups have no method: Flat
           false,
           [JSON.stringify(["9322.00", "2026-09-18", "Bank", null])],
         ],
@@ -588,6 +591,7 @@ describe("POST /api/import/backup (FR-10.2)", () => {
           true,
           null,
           null,
+          "FLAT",
           false,
           [],
         ],

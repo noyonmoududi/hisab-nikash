@@ -11,7 +11,7 @@ import { emiPreset, type DebtInfo } from "@/lib/domain/debt";
 import { formatMoney } from "@/lib/domain/money";
 import { cn } from "@/lib/utils";
 
-import { KIND_BADGE, paymentButtonLabel } from "../copy";
+import { INTEREST_METHOD_LABEL, KIND_BADGE, paymentButtonLabel } from "../copy";
 import type { DebtFormOptions, DebtView } from "../queries";
 import { DebtDialog, toEditableDebt } from "./DebtDialog";
 import { DebtHistory } from "./DebtHistory";
@@ -117,8 +117,9 @@ export function DebtCard({ debt, options }: Props) {
       {debt.kind === "LOAN" && info.emi !== null ? (
         <div className="flex justify-between gap-2 text-[13px] text-muted-foreground">
           <span>
-            {formatMoney(Number(debt.amount), money)} at {Number(debt.ratePct ?? 0)}% for{" "}
-            {debt.tenureMonths} months
+            {formatMoney(Number(debt.amount), money)} at {Number(debt.ratePct ?? 0)}%{" "}
+            {INTEREST_METHOD_LABEL[debt.interestMethod].toLowerCase()} for {debt.tenureMonths}{" "}
+            months
           </span>
           <b className="font-semibold whitespace-nowrap text-foreground tabular-nums">
             EMI {formatMoney(Math.round(info.emi), money)}

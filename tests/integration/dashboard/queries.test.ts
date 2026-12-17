@@ -74,7 +74,7 @@ describe("getDashboard", () => {
     await expense(a, "999.00", "2026-10-30"); // outside the 30 days
     await expense(b, "777.00", "2026-11-29"); // another user
 
-    // A 24-month loan at 11%: each EMI is part interest (spec 05 Formulas).
+    // A flat 24-month loan at 11% (total 2,44,000): each payment is part interest (spec 05).
     const person = await testDb.person.create({ data: { userId: a.id, name: "BRAC Bank" } });
     const loan = await testDb.debt.create({
       data: {
@@ -117,8 +117,7 @@ describe("getDashboard", () => {
 
     // Interest share of 200,000 at 11% over 24 months, applied to one EMI.
     const interest = d.todaySpent - 250;
-    expect(interest).toBeGreaterThan(980);
-    expect(interest).toBeLessThan(1000);
+    expect(interest).toBeCloseTo(1680.95, 2); // 9,321.62 × 44,000 ÷ 2,44,000
     expect(d.monthSpent).toBeCloseTo(350 + interest, 2);
     expect(d.daily).toHaveLength(CHART_DAYS);
     expect(d.daily[0]!.date).toBe("2026-10-31");

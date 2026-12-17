@@ -1,4 +1,10 @@
-import { debtInfo, type DebtInfo, type DebtKind } from "@/lib/domain/debt";
+import {
+  debtInfo,
+  toDebtTerms,
+  type DebtInfo,
+  type DebtKind,
+  type InterestMethod,
+} from "@/lib/domain/debt";
 import { round2 } from "@/lib/domain/money";
 
 // Spec 05 FR-5.7 (tabs and sort) and FR-5.8 (tiles). Pure: no React, no Prisma.
@@ -33,6 +39,8 @@ export type DebtFacts = {
   amount: string | number;
   ratePct: string | number | null;
   tenureMonths: number | null;
+  /** Missing = the default (Flat). */
+  interestMethod?: InterestMethod;
   dueDate: string | null;
   /** Sum of the payments. */
   paid: string | number;
@@ -47,17 +55,7 @@ export type WithInfo<T> = T & { info: DebtInfo };
 export function withInfo<T extends DebtFacts>(debts: T[], today: string): WithInfo<T>[] {
   return debts.map((d) => ({
     ...d,
-    info: debtInfo(
-      {
-        kind: d.kind,
-        amount: Number(d.amount),
-        ratePct: d.ratePct === null ? null : Number(d.ratePct),
-        tenureMonths: d.tenureMonths,
-        dueDate: d.dueDate,
-      },
-      Number(d.paid),
-      today,
-    ),
+    info: debtInfo(toDebtTerms(d), Number(d.paid), today),
   }));
 }
 

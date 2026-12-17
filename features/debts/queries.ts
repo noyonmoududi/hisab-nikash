@@ -3,7 +3,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import { loanInterest, type DebtKind } from "@/lib/domain/debt";
+import { loanInterest, toDebtTerms, type DebtKind, type InterestMethod } from "@/lib/domain/debt";
 import { todayInDhaka } from "@/lib/domain/dates";
 import { DEFAULT_CURRENCY, round2, type MoneySettings } from "@/lib/domain/money";
 
@@ -25,6 +25,8 @@ export type DebtView = {
   countsInTotals: boolean;
   ratePct: string | null;
   tenureMonths: number | null;
+  /** Spec 05 Formulas: how this loan's interest is worked out (saved with the record). */
+  interestMethod: InterestMethod;
   /** Sum of the payments, computed in SQL. */
   paid: string;
   paymentCount: number;
@@ -56,6 +58,7 @@ const debtSelect = {
   countsInTotals: true,
   ratePct: true,
   tenureMonths: true,
+  interestMethod: true,
   person: { select: { name: true } },
   method: { select: { name: true } },
 } satisfies Prisma.DebtSelect;
@@ -111,6 +114,7 @@ function toView(
     countsInTotals: d.countsInTotals,
     ratePct: d.ratePct?.toString() ?? null,
     tenureMonths: d.tenureMonths,
+    interestMethod: d.interestMethod,
     paid: sum?.paid.toString() ?? "0",
     paymentCount: Number(sum?.count ?? 0),
     payments,
@@ -172,6 +176,20 @@ export async function getPayment(userId: string, id: string): Promise<DebtPaymen
   return payment ? toPaymentView(payment) : null;
 }
 
+/** One loan's saved terms and the sum of its payments in a period, from SQL. */
+type InterestTerms = {
+  amount: Prisma.Decimal;
+  ratePct: Prisma.Decimal | null;
+  tenureMonths: number;
+  interestMethod: InterestMethod;
+  paid: Prisma.Decimal;
+};
+
+/** Interest part of `r.paid` using the loan's own saved method (lib/domain/debt.ts). */
+function interestOf(r: InterestTerms): number {
+  return loanInterest(toDebtTerms({ kind: "LOAN", ...r }), Number(r.paid));
+}
+
 /**
  * "Loan interest" spending of payments dated in [from, to] (inclusive `YYYY-MM-DD`), as a
  * 2-decimal string. Each loan's payments in the period are summed in SQL; the loan's interest
@@ -180,45 +198,20 @@ export async function getPayment(userId: string, id: string): Promise<DebtPaymen
  * as in the design prototype. Used by budgets (spec 03), the dashboard (06) and analytics (07).
  */
 export async function interestBetween(userId: string, from: string, to: string): Promise<string> {
-  const rows = await prisma.$queryRaw<
-    {
-      amount: Prisma.Decimal;
-      ratePct: Prisma.Decimal | null;
-      tenureMonths: number;
-      paid: Prisma.Decimal;
-    }[]
-  >`
-    SELECT d."amount", d."ratePct", d."tenureMonths", SUM(dp."amount") AS "paid"
+  const rows = await prisma.$queryRaw<InterestTerms[]>`
+    SELECT d."amount", d."ratePct", d."tenureMonths", d."interestMethod"::text AS "interestMethod",
+           SUM(dp."amount") AS "paid"
     FROM "DebtPayment" dp
     JOIN "Debt" d ON d."id" = dp."debtId" AND d."userId" = dp."userId"
     WHERE dp."userId" = ${userId}
       AND d."kind" = 'LOAN' AND d."tenureMonths" > 0
       AND dp."date" >= ${from}::date AND dp."date" <= ${to}::date
     GROUP BY d."id"`;
-  const total = rows.reduce(
-    (sum, r) =>
-      sum +
-      loanInterest(
-        {
-          kind: "LOAN",
-          amount: Number(r.amount),
-          ratePct: r.ratePct === null ? null : Number(r.ratePct),
-          tenureMonths: r.tenureMonths,
-        },
-        Number(r.paid),
-      ),
-    0,
-  );
+  const total = rows.reduce((sum, r) => sum + interestOf(r), 0);
   return round2(total).toFixed(2);
 }
 
-type InterestRow = {
-  date: string;
-  amount: Prisma.Decimal;
-  ratePct: Prisma.Decimal | null;
-  tenureMonths: number;
-  paid: Prisma.Decimal;
-};
+type InterestRow = InterestTerms & { date: string };
 
 /**
  * Loan interest per payment date in [from, to] (inclusive), from each loan's payments summed
@@ -231,7 +224,8 @@ export async function interestByDay(
 ): Promise<Map<string, number>> {
   const rows = await prisma.$queryRaw<InterestRow[]>`
     SELECT to_char(dp."date", 'YYYY-MM-DD') AS "date",
-           d."amount", d."ratePct", d."tenureMonths", SUM(dp."amount") AS "paid"
+           d."amount", d."ratePct", d."tenureMonths", d."interestMethod"::text AS "interestMethod",
+           SUM(dp."amount") AS "paid"
     FROM "DebtPayment" dp
     JOIN "Debt" d ON d."id" = dp."debtId" AND d."userId" = dp."userId"
     WHERE dp."userId" = ${userId}
@@ -240,15 +234,7 @@ export async function interestByDay(
     GROUP BY d."id", dp."date"`;
   const byDay = new Map<string, number>();
   for (const r of rows) {
-    const interest = loanInterest(
-      {
-        kind: "LOAN",
-        amount: Number(r.amount),
-        ratePct: r.ratePct === null ? null : Number(r.ratePct),
-        tenureMonths: r.tenureMonths,
-      },
-      Number(r.paid),
-    );
+    const interest = interestOf(r);
     byDay.set(r.date, round2((byDay.get(r.date) ?? 0) + interest));
   }
   return byDay;

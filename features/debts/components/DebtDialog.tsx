@@ -30,7 +30,12 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DateField } from "@/features/savings/components/DateField";
-import type { DebtKind } from "@/lib/domain/debt";
+import {
+  DEFAULT_INTEREST_METHOD,
+  INTEREST_METHODS,
+  type DebtKind,
+  type InterestMethod,
+} from "@/lib/domain/debt";
 import { currencySymbol } from "@/lib/domain/money";
 
 import { createDebt, updateDebt } from "../actions";
@@ -40,6 +45,8 @@ import {
   countsLabel,
   dueLabel,
   emiHint,
+  INTEREST_METHOD_HELP,
+  INTEREST_METHOD_LABEL,
   KIND_HELP,
   KIND_TOGGLE_LABEL,
   methodLabel,
@@ -69,6 +76,7 @@ export type EditableDebt = {
   countsInTotals: boolean;
   ratePct: string | null;
   tenureMonths: number | null;
+  interestMethod: InterestMethod;
 };
 
 export function toEditableDebt(debt: DebtView): EditableDebt {
@@ -84,6 +92,7 @@ export function toEditableDebt(debt: DebtView): EditableDebt {
     countsInTotals: debt.countsInTotals,
     ratePct: debt.ratePct,
     tenureMonths: debt.tenureMonths,
+    interestMethod: debt.interestMethod,
   };
 }
 
@@ -114,6 +123,7 @@ function defaultsFor(options: DebtFormOptions, kind: DebtKind, debt?: EditableDe
       countsInTotals: debt.countsInTotals,
       ratePct: asText(debt.ratePct),
       tenureMonths: asText(debt.tenureMonths),
+      interestMethod: debt.interestMethod,
     };
   }
   return {
@@ -127,6 +137,7 @@ function defaultsFor(options: DebtFormOptions, kind: DebtKind, debt?: EditableDe
     countsInTotals: true,
     ratePct: asText(""),
     tenureMonths: asText(""),
+    interestMethod: DEFAULT_INTEREST_METHOD,
   };
 }
 
@@ -135,7 +146,9 @@ const zod = zodResolver(debtInput);
 /** Loan drafts are ignored (not validated, not sent) unless the type is Loan. */
 const resolver: Resolver<FormInput, unknown, DebtInput> = (values, context, options) =>
   zod(
-    values.kind === "LOAN" ? values : { ...values, ratePct: undefined, tenureMonths: undefined },
+    values.kind === "LOAN"
+      ? values
+      : { ...values, ratePct: undefined, tenureMonths: undefined, interestMethod: undefined },
     context,
     options as never,
   ) as ReturnType<Resolver<FormInput, unknown, DebtInput>>;
@@ -160,10 +173,12 @@ export function DebtDialog({
     defaultValues: defaultsFor(options, initialKind, debt),
   });
   const kind = useWatch({ control: form.control, name: "kind" });
-  const [amount, ratePct, tenureMonths] = useWatch({
+  const [amount, ratePct, tenureMonths, interestMethod] = useWatch({
     control: form.control,
-    name: ["amount", "ratePct", "tenureMonths"],
+    name: ["amount", "ratePct", "tenureMonths", "interestMethod"],
   });
+  // z.preprocess makes the input type `unknown`; the toggle only ever sets a method.
+  const method = (interestMethod as InterestMethod | undefined) ?? DEFAULT_INTEREST_METHOD;
 
   function setOpen(next: boolean) {
     if (next) {
@@ -321,6 +336,32 @@ export function DebtDialog({
 
             {kind === "LOAN" ? (
               <>
+                <Field className="gap-1">
+                  <FieldLabel id="debt-method-label" className="text-muted-foreground">
+                    Interest type
+                  </FieldLabel>
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    spacing={0}
+                    aria-labelledby="debt-method-label"
+                    value={method}
+                    onValueChange={(v) => {
+                      if (!(INTEREST_METHODS as readonly string[]).includes(v)) return;
+                      form.setValue("interestMethod", v as InterestMethod);
+                    }}
+                    className="self-start"
+                  >
+                    {INTEREST_METHODS.map((m) => (
+                      <ToggleGroupItem key={m} value={m} className="h-9 px-3 font-semibold">
+                        {INTEREST_METHOD_LABEL[m]}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                  <p className="text-[12.5px] text-muted-foreground">
+                    {INTEREST_METHOD_HELP[method]}
+                  </p>
+                </Field>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <Field data-invalid={Boolean(errors.ratePct)} className="gap-1">
                     <FieldLabel htmlFor="debt-rate" className="text-muted-foreground">
@@ -340,7 +381,7 @@ export function DebtDialog({
                   aria-live="polite"
                   className="text-[12.5px] text-muted-foreground"
                 >
-                  {emiHint(amount, ratePct, tenureMonths, options.money)}
+                  {emiHint(amount, ratePct, tenureMonths, method, options.money)}
                 </p>
               </>
             ) : null}

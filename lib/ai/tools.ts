@@ -7,11 +7,11 @@ import { interestByDay, listDebts } from "@/features/debts/queries";
 import { LEDGER_KINDS } from "@/features/expenses/kinds";
 import { listLedger } from "@/features/expenses/queries";
 import { addMonths, monthBounds } from "@/lib/domain/budget";
-import { debtInfo } from "@/lib/domain/debt";
+import { debtInfo, toDebtTerms } from "@/lib/domain/debt";
 import { round2 } from "@/lib/domain/money";
 
 import type { ToolDef, ToolResult } from "./provider";
-import { getAiSnapshot } from "./snapshot";
+import { getAiSnapshot, INTEREST_METHOD_NAME } from "./snapshot";
 
 // Spec 08 Chat assistant tools. BR-8.2: every tool is read-only. The model never sees or passes
 // ids: `runAiTool` gets the session user's id from the Route Handler, and categories / methods
@@ -174,17 +174,7 @@ async function debtsList(userId: string, today: string): Promise<AiToolResult> {
   const debts = await listDebts(userId);
   return ok({
     debts: debts.map((d) => {
-      const info = debtInfo(
-        {
-          kind: d.kind,
-          amount: num(d.amount),
-          ratePct: d.ratePct === null ? null : num(d.ratePct),
-          tenureMonths: d.tenureMonths,
-          dueDate: d.dueDate,
-        },
-        num(d.paid),
-        today,
-      );
+      const info = debtInfo(toDebtTerms(d), num(d.paid), today);
       return {
         kind: d.kind.toLowerCase(),
         person: d.personName,
@@ -193,6 +183,7 @@ async function debtsList(userId: string, today: string): Promise<AiToolResult> {
         dueDate: d.dueDate,
         ratePct: d.ratePct === null ? null : num(d.ratePct),
         tenureMonths: d.tenureMonths,
+        interestMethod: d.kind === "LOAN" ? INTEREST_METHOD_NAME[d.interestMethod] : null,
         note: d.note,
         counted: d.countsInTotals,
         emi: info.emi,

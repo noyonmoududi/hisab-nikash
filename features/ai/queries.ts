@@ -4,7 +4,7 @@ import { ALL_SPENDING } from "@/features/budgets/options";
 import { listGoals } from "@/features/savings/queries";
 import { prisma } from "@/lib/db";
 import { addMonths, monthBounds } from "@/lib/domain/budget";
-import { debtInfo } from "@/lib/domain/debt";
+import { debtInfo, toDebtTerms, type InterestMethod } from "@/lib/domain/debt";
 import { DEFAULT_CURRENCY, round2 } from "@/lib/domain/money";
 
 // Spec 08: the SQL the AI snapshot and the chat tools need beyond what the other features
@@ -129,31 +129,20 @@ export async function openDebts(
       amount: string;
       ratePct: string | null;
       tenureMonths: number | null;
+      interestMethod: InterestMethod;
       paid: string;
     }[]
   >`
     SELECT d."id", p."name" AS "personName", d."kind"::text AS "kind",
            d."amount"::text AS "amount", d."ratePct"::text AS "ratePct", d."tenureMonths",
+           d."interestMethod"::text AS "interestMethod",
            COALESCE((SELECT SUM(x."amount") FROM "DebtPayment" x WHERE x."debtId" = d."id"), 0)::text AS "paid"
     FROM "Debt" d
     JOIN "Person" p ON p."id" = d."personId" AND p."userId" = d."userId"
     WHERE d."userId" = ${userId}
     ORDER BY d."date" ASC, d."id" ASC`;
   return rows
-    .filter(
-      (r) =>
-        !debtInfo(
-          {
-            kind: r.kind,
-            amount: Number(r.amount),
-            ratePct: r.ratePct === null ? null : Number(r.ratePct),
-            tenureMonths: r.tenureMonths,
-            dueDate: null,
-          },
-          Number(r.paid),
-          today,
-        ).settled,
-    )
+    .filter((r) => !debtInfo(toDebtTerms(r), Number(r.paid), today).settled)
     .map(({ id, personName, kind }) => ({ id, personName, kind }));
 }
 

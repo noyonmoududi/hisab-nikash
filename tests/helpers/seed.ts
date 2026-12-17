@@ -45,6 +45,8 @@ export type SeedDebt = {
   countsInTotals?: boolean;
   ratePct?: string;
   tenureMonths?: number;
+  /** Default: the column default (FLAT). */
+  interestMethod?: "FLAT" | "REDUCING";
 };
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -68,6 +70,7 @@ export async function seedDebt(userId: string, d: SeedDebt) {
       countsInTotals: d.countsInTotals ?? true,
       ratePct: d.ratePct ?? null,
       tenureMonths: d.tenureMonths ?? null,
+      ...(d.interestMethod ? { interestMethod: d.interestMethod } : {}),
     },
   });
 }

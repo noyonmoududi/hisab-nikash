@@ -29,7 +29,7 @@ async function expense(
   });
 }
 
-/** A 24-month loan at 11% with one EMI paid on `paidOn`. */
+/** A flat 24-month loan at 11% (total 2,44,000) with one payment on `paidOn`. */
 async function loanWithPayment(user: SeededUser, paidOn: string) {
   const person = await testDb.person.create({ data: { userId: user.id, name: "BRAC Bank" } });
   const loan = await testDb.debt.create({
@@ -131,8 +131,8 @@ describe("getAnalytics", () => {
 
     const slice = d.categories.find((c) => c.name === LOAN_INTEREST)!;
     expect(slice.color).toBe(LOAN_INTEREST_COLOR);
-    expect(slice.amount).toBeGreaterThan(980);
-    expect(slice.amount).toBeLessThan(1000);
+    // 9,321.62 × 44,000 ÷ 2,44,000 (flat interest share)
+    expect(slice.amount).toBe(1680.95);
     expect(d.spent).toBeCloseTo(250 + slice.amount, 2);
     expect(d.expenseCount).toBe(1);
     expect(d.monthly.at(-1)!.spent).toBeCloseTo(d.spent, 2);

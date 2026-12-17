@@ -541,6 +541,7 @@ export async function loadExampleData(): Promise<ActionResult<ExampleDataCounts>
               countsInTotals: d.countsInTotals,
               ratePct: d.ratePct,
               tenureMonths: d.tenureMonths,
+              interestMethod: d.interestMethod,
               isDemo: true,
               payments: {
                 create: d.payments.map((p) => ({

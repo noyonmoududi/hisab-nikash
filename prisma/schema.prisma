@@ -29,6 +29,12 @@ enum DebtKind {
   LOAN
 }
 
+/// How a loan's interest is worked out (spec 05 Formulas). Only read for LOAN records.
+enum InterestMethod {
+  FLAT
+  REDUCING
+}
+
 enum BudgetScope {
   CATEGORY
   ALL
@@ -182,6 +188,7 @@ model Debt {
   countsInTotals Boolean        @default(true)
   ratePct        Decimal?       @db.Decimal(5, 2)
   tenureMonths   Int?
+  interestMethod InterestMethod @default(FLAT)
   isDemo         Boolean        @default(false)
   user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   person         Person         @relation(fields: [personId], references: [id], onDelete: Restrict)

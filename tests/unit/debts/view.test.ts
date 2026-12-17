@@ -102,9 +102,9 @@ describe("FR-5.8 tiles", () => {
       lentOpen: 2,
       youOwe: 3000,
       borrowedOpen: 1,
-      loansOutstanding: 12549.91,
+      loansOutstanding: 13000, // flat: 10,000 + 1,000 interest, plus the 2,000 old loan
       loansOpen: 2,
-      emiPerMonth: 879.16,
+      emiPerMonth: 916.67,
       overdue: 1,
     });
   });
@@ -116,15 +116,27 @@ describe("FR-5.8 tiles", () => {
 });
 
 describe("FR-5.3 copy", () => {
-  test("AT-5.1 Loan ৳10,000, 10%, 12 months → EMI ৳879 / month · total payable ৳10,550", () => {
-    expect(emiHint("10000", "10", "12")).toBe("EMI ৳879 / month · total payable ৳10,550");
+  test("AT-5.1 Loan ৳10,000, 10%, 12 months, Flat → EMI ৳917 / month · total payable ৳11,000", () => {
+    expect(emiHint("10000", "10", "12", "FLAT")).toBe("EMI ৳917 / month · total payable ৳11,000");
+  });
+
+  test("AT-5.6 Loan ৳2,00,000, 13.29%, 12 months, Flat → total payable ৳2,26,580", () => {
+    expect(emiHint("200000", "13.29", "12", "FLAT")).toBe(
+      "EMI ৳18,882 / month · total payable ৳2,26,580",
+    );
+  });
+
+  test("AT-5.7 Reducing balance → EMI ৳879 / month · total payable ৳10,550", () => {
+    expect(emiHint("10000", "10", "12", "REDUCING")).toBe(
+      "EMI ৳879 / month · total payable ৳10,550",
+    );
   });
 
   test("hint waits for amount and tenure; blank rate means 0%", () => {
-    expect(emiHint("", "10", "12")).toBe(EMI_HINT_EMPTY);
-    expect(emiHint("10000", "10", "")).toBe(EMI_HINT_EMPTY);
-    expect(emiHint("10000", "10", "0")).toBe(EMI_HINT_EMPTY);
-    expect(emiHint("12000", "", "12")).toBe("EMI ৳1,000 / month · total payable ৳12,000");
+    expect(emiHint("", "10", "12", "FLAT")).toBe(EMI_HINT_EMPTY);
+    expect(emiHint("10000", "10", "", "FLAT")).toBe(EMI_HINT_EMPTY);
+    expect(emiHint("10000", "10", "0", "FLAT")).toBe(EMI_HINT_EMPTY);
+    expect(emiHint("12000", "", "12", "FLAT")).toBe("EMI ৳1,000 / month · total payable ৳12,000");
   });
 
   test("labels follow the kind", () => {

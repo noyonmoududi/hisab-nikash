@@ -1,4 +1,4 @@
-import { debtTotal, emi, type DebtKind } from "@/lib/domain/debt";
+import { debtTotal, emi, type DebtKind, type InterestMethod } from "@/lib/domain/debt";
 import { formatMoney, type MoneySettings } from "@/lib/domain/money";
 
 // Kind-dependent copy for the debt dialog and cards: spec 05 (Entry kinds, FR-5.2, FR-5.3,
@@ -54,6 +54,17 @@ export function countsHelp(kind: DebtKind): string {
   return `Keep ticked if you ${what} after you started using HisabNikash. Untick if it happened earlier: it is still tracked as money you owe, but it won't be counted as money coming in now.`;
 }
 
+/** Spec 05 FR-5.3: the loan's interest method toggle. */
+export const INTEREST_METHOD_LABEL: Record<InterestMethod, string> = {
+  FLAT: "Flat",
+  REDUCING: "Reducing balance",
+};
+
+export const INTEREST_METHOD_HELP: Record<InterestMethod, string> = {
+  FLAT: "Interest on the full amount for the whole tenure, split into equal monthly installments.",
+  REDUCING: "Bank-style EMI: interest only on what is still owed, so it shrinks every month.",
+};
+
 export const EMI_HINT_EMPTY = "Enter the rate and months to see the monthly installment (EMI).";
 
 /** Lenient number parse for live form text ("10,000" → 10000). NaN when not a number. */
@@ -65,13 +76,15 @@ function parseLoose(v: unknown): number {
 }
 
 /**
- * FR-5.3 live EMI hint, e.g. "EMI ৳879 / month · total payable ৳10,550" (AT-5.1).
- * Returns the placeholder copy until amount and tenure are valid.
+ * FR-5.3 live EMI hint for the chosen interest method, e.g. flat ৳10,000, 10%, 12 months →
+ * "EMI ৳917 / month · total payable ৳11,000" (AT-5.1). Returns the placeholder copy until
+ * amount and tenure are valid.
  */
 export function emiHint(
   amount: unknown,
   ratePct: unknown,
   tenureMonths: unknown,
+  method: InterestMethod,
   money?: MoneySettings,
 ): string {
   const p = parseLoose(amount);
@@ -79,8 +92,10 @@ export function emiHint(
   const n = parseLoose(tenureMonths);
   const rate = Number.isFinite(r) ? r : 0;
   if (!(p > 0) || !Number.isInteger(n) || n <= 0 || rate < 0 || rate > 100) return EMI_HINT_EMPTY;
-  const monthly = Math.round(emi(p, rate, n));
-  const total = Math.round(debtTotal({ kind: "LOAN", amount: p, ratePct: rate, tenureMonths: n }));
+  const monthly = Math.round(emi(p, rate, n, method));
+  const total = Math.round(
+    debtTotal({ kind: "LOAN", amount: p, ratePct: rate, tenureMonths: n, interestMethod: method }),
+  );
   return `EMI ${formatMoney(monthly, money)} / month · total payable ${formatMoney(total, money)}`;
 }
 

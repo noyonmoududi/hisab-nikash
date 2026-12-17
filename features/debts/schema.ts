@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { DEFAULT_INTEREST_METHOD, INTEREST_METHODS, type InterestMethod } from "@/lib/domain/debt";
+
 // Spec 05, UI, data & API (`debtInput`) and BR-5.1. One schema for the debt dialog and the
 // Server Actions. Stricter than the spec's sketch in the same ways as the savings schema:
 // at most 2 decimals, an upper bound, real calendar days, blank form fields = not given.
@@ -76,18 +78,39 @@ export const debtInput = z
         .max(600, "Enter whole months (0–600).")
         .optional(),
     ),
+    /** Spec 05 Formulas: how the loan's interest is worked out. Missing = Flat. */
+    interestMethod: z.preprocess(
+      blankToUndefined,
+      z
+        .enum(INTEREST_METHODS, { message: "Choose how interest is charged." })
+        .default(DEFAULT_INTEREST_METHOD),
+    ),
   })
   .refine((d) => d.personId || d.personName, { message: NAME_MESSAGE, path: ["personName"] });
 
 export type DebtInput = z.output<typeof debtInput>;
 
-/** Loan terms are only kept for loans; other kinds store null (FR-5.2: drafts stay in the form). */
-export function loanTerms(input: Pick<DebtInput, "kind" | "ratePct" | "tenureMonths">): {
+/**
+ * Loan terms are only kept for loans; other kinds store null rate and tenure and the default
+ * method (FR-5.2: drafts stay in the form).
+ */
+export function loanTerms(
+  input: Pick<DebtInput, "kind" | "ratePct" | "tenureMonths"> & {
+    interestMethod?: InterestMethod;
+  },
+): {
   ratePct: number | null;
   tenureMonths: number | null;
+  interestMethod: InterestMethod;
 } {
-  if (input.kind !== "LOAN") return { ratePct: null, tenureMonths: null };
-  return { ratePct: input.ratePct ?? null, tenureMonths: input.tenureMonths ?? null };
+  if (input.kind !== "LOAN") {
+    return { ratePct: null, tenureMonths: null, interestMethod: DEFAULT_INTEREST_METHOD };
+  }
+  return {
+    ratePct: input.ratePct ?? null,
+    tenureMonths: input.tenureMonths ?? null,
+    interestMethod: input.interestMethod ?? DEFAULT_INTEREST_METHOD,
+  };
 }
 
 /** Ids passed separately to the actions. Malformed ids → Not found. */

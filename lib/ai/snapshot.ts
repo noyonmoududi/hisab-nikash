@@ -6,7 +6,7 @@ import { interestBetween, listDebts } from "@/features/debts/queries";
 import { listGoals } from "@/features/savings/queries";
 import { addMonths, monthBounds } from "@/lib/domain/budget";
 import { addDays, dayOfMonth, daysInMonth } from "@/lib/domain/dates";
-import { debtInfo } from "@/lib/domain/debt";
+import { debtInfo, toDebtTerms } from "@/lib/domain/debt";
 import { round2 } from "@/lib/domain/money";
 
 import { weekdayOf } from "./prompts";
@@ -46,6 +46,8 @@ export type AiSnapshot = {
     emi: number | null;
     ratePct: number | null;
     tenureMonths: number | null;
+    /** Loans only: how the interest is worked out (spec 05 Formulas). */
+    interestMethod: "flat" | "reducing" | null;
     /** BR-5.2: false = an old record kept out of money in/out totals. */
     counted: boolean;
   }[];
@@ -53,6 +55,9 @@ export type AiSnapshot = {
 };
 
 const num = (s: string) => Number(s);
+
+/** Names the AI sees for `Debt.interestMethod`. */
+export const INTEREST_METHOD_NAME = { FLAT: "flat", REDUCING: "reducing" } as const;
 const KIND = { LENT: "lent", BORROWED: "borrowed", LOAN: "loan" } as const;
 
 async function monthSpend(userId: string, month: string, lastDay: string): Promise<AiMonthSpend> {
@@ -85,17 +90,7 @@ export async function getAiSnapshot(userId: string, today: string): Promise<AiSn
 
   const infos = debts.map((d) => ({
     d,
-    info: debtInfo(
-      {
-        kind: d.kind,
-        amount: num(d.amount),
-        ratePct: d.ratePct === null ? null : num(d.ratePct),
-        tenureMonths: d.tenureMonths,
-        dueDate: d.dueDate,
-      },
-      num(d.paid),
-      today,
-    ),
+    info: debtInfo(toDebtTerms(d), num(d.paid), today),
   }));
   const open = infos.filter(({ info }) => !info.settled);
 
@@ -134,6 +129,7 @@ export async function getAiSnapshot(userId: string, today: string): Promise<AiSn
       emi: info.emi,
       ratePct: d.ratePct === null ? null : num(d.ratePct),
       tenureMonths: d.tenureMonths,
+      interestMethod: d.kind === "LOAN" ? INTEREST_METHOD_NAME[d.interestMethod] : null,
       counted: d.countsInTotals,
     })),
     settledDebtCount: infos.length - open.length,

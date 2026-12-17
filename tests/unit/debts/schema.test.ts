@@ -37,6 +37,7 @@ describe("debtInput", () => {
       countsInTotals: true,
       ratePct: undefined,
       tenureMonths: undefined,
+      interestMethod: "FLAT",
     });
   });
 
@@ -77,6 +78,16 @@ describe("debtInput", () => {
     expect(debtInput.safeParse({ ...loan, tenureMonths: "601" }).success).toBe(false);
   });
 
+  test("AT-5.7 interest method: Flat by default, Reducing when chosen, nothing else", () => {
+    const loan = { ...base, kind: "LOAN" };
+    expect(debtInput.parse(loan).interestMethod).toBe("FLAT");
+    expect(debtInput.parse({ ...loan, interestMethod: "" }).interestMethod).toBe("FLAT");
+    expect(debtInput.parse({ ...loan, interestMethod: "REDUCING" }).interestMethod).toBe(
+      "REDUCING",
+    );
+    expect(debtInput.safeParse({ ...loan, interestMethod: "COMPOUND" }).success).toBe(false);
+  });
+
   test("method may be null (no method) but not a malformed id", () => {
     expect(debtInput.safeParse({ ...base, methodId: null }).success).toBe(true);
     expect(debtInput.safeParse({ ...base, methodId: "nope" }).success).toBe(false);
@@ -85,15 +96,17 @@ describe("debtInput", () => {
 
 describe("loanTerms", () => {
   test("only loans keep rate and tenure (FR-5.2 drafts are not stored)", () => {
-    expect(loanTerms({ kind: "BORROWED", ratePct: 10, tenureMonths: 12 })).toEqual({
+    expect(
+      loanTerms({ kind: "BORROWED", ratePct: 10, tenureMonths: 12, interestMethod: "REDUCING" }),
+    ).toEqual({ ratePct: null, tenureMonths: null, interestMethod: "FLAT" });
+    expect(
+      loanTerms({ kind: "LOAN", ratePct: 10, tenureMonths: 12, interestMethod: "REDUCING" }),
+    ).toEqual({ ratePct: 10, tenureMonths: 12, interestMethod: "REDUCING" });
+    expect(loanTerms({ kind: "LOAN" })).toEqual({
       ratePct: null,
       tenureMonths: null,
+      interestMethod: "FLAT",
     });
-    expect(loanTerms({ kind: "LOAN", ratePct: 10, tenureMonths: 12 })).toEqual({
-      ratePct: 10,
-      tenureMonths: 12,
-    });
-    expect(loanTerms({ kind: "LOAN" })).toEqual({ ratePct: null, tenureMonths: null });
   });
 });
 

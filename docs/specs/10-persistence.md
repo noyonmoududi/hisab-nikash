@@ -61,7 +61,7 @@ Prototype backup shape (version 0):
                 "categories": [{ "name": "Food", "color": "#2f7fb5" }], "methods": ["Cash"], "people": ["Rakib"] } }
 ```
 
-Mapping: `tx[type=expense]` → Expense (ignore `type=income`); `budgets.category = 'All spending'` → scope ALL; `goals.history.opening` → `isOpening`; `debts.kind` lower-case → enum; `affectsBalance` → `countsInTotals`; `rate`/`tenure` → `ratePct`/`tenureMonths`; `due ''` → null.
+Mapping: `tx[type=expense]` → Expense (ignore `type=income`); `budgets.category = 'All spending'` → scope ALL; `goals.history.opening` → `isOpening`; `debts.kind` lower-case → enum; `affectsBalance` → `countsInTotals`; `rate`/`tenure` → `ratePct`/`tenureMonths`; no interest type → `interestMethod` FLAT (also for v1 files without it); `due ''` → null.
 
 ## Business rules
 

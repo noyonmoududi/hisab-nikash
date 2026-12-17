@@ -5,7 +5,7 @@ One record type, `Debt`, covers money lent, money borrowed, and loans with inter
 ## User stories
 
 - As a user, I record that I lent Rakib ৳5,000, log each time he pays back, and see what is still owed.
-- As a user, I record a bank loan with rate and tenure and see the EMI, total payable and what's left.
+- As a user, I record a bank loan with rate, tenure and interest type (flat or reducing balance) and see the EMI, total payable and what's left.
 - As a user, I see overdue items first and can open any record's full history.
 - As a user, I add old debts from before I used the app without them counting as money moving now.
 
@@ -23,9 +23,9 @@ One record type, `Debt`, covers money lent, money borrowed, and loans with inter
 | --- | --- |
 | FR-5.1 | One "+ Add record" button; type defaults to the open tab (Lent, Borrowed, Loans), otherwise Lent |
 | FR-5.2 | Dialog has an I lent / I borrowed / Loan `ToggleGroup` with a one-line description. Switching keeps name, amount, date, due, method, note and checkbox; loan rate and tenure kept as drafts |
-| FR-5.3 | Fields: person (Combobox, can create), amount ("Loan amount (principal)" for loans), date, due date, method ("Paid from" for lent, else "Received in"), note, "Count this…" checkbox; loans add rate (% per year) and tenure (months) with live EMI hint |
+| FR-5.3 | Fields: person (Combobox, can create), amount ("Loan amount (principal)" for loans), date, due date, method ("Paid from" for lent, else "Received in"), note, "Count this…" checkbox; loans add interest type (Flat / Reducing balance `ToggleGroup`, default Flat), rate (% per year) and tenure (months) with a live EMI hint for the chosen type |
 | FR-5.4 | Payment dialog: amount, date, method, note; shows remaining and, for loans, the interest share. "Pay 1 EMI" pre-fills min(EMI, remaining) |
-| FR-5.5 | Card: kind badge, name, date · note, remaining ("to receive" / "to pay"), progress, paid of total, due chip (Due / Overdue / Settled), loan terms with EMI, actions |
+| FR-5.5 | Card: kind badge, name, date · note, remaining ("to receive" / "to pay"), progress, paid of total, due chip (Due / Overdue / Settled), loan terms with interest type and EMI ("৳10,000 at 10% flat for 12 months"), actions |
 | FR-5.6 | "Show history (n)": payments newest first, then the opening row, then "Received ৳X of ৳Y · ৳Z left". Payment rows: edit, delete; opening row: edit |
 | FR-5.7 | Tabs: All, Lent, Borrowed, Loans (open only), Settled. Sort: overdue first, then due date, no due date last |
 | FR-5.8 | Tiles: Others owe you, You borrowed, Loans outstanding (total EMI/month), Overdue count |
@@ -37,28 +37,32 @@ Checkbox copy:
 
 ## Formulas (`lib/domain/debt.ts`, pure, unit-tested)
 
+Each loan saves its interest type (`Debt.interestMethod`), chosen in the dialog. Every screen, query and AI tool reads the loan's saved type and calls `lib/domain/debt.ts`; no other code does loan maths. `rate` is % per year, `n` is tenure in months.
+
 ```
-EMI = P × r(1+r)^n / ((1+r)^n − 1),  r = rate / 1200,  n = tenure months
+FLAT (default):  Interest = P × rate/100 × n/12;   Total = P + Interest;   EMI = Total ÷ n
+REDUCING:        EMI = P × r(1+r)^n / ((1+r)^n − 1),  r = rate / 1200;      Total = EMI × n
 ```
 
 | Value | Formula |
 | --- | --- |
-| EMI at 0% | P ÷ n |
-| Total (loan with tenure) | EMI × n |
+| EMI at 0% | P ÷ n (both types) |
+| Total (loan with tenure) | Flat: P + P × rate/100 × n/12. Reducing: EMI × n (from the unrounded EMI) |
 | Total (others, or tenure 0) | amount |
 | Remaining | max(0, total − sum of payments), 2 decimals |
 | Settled | remaining ≤ 0.5 |
 | Overdue | not settled and dueDate < today |
 | Interest share | (total − principal) ÷ total, applied to each payment amount → "Loan interest" spending |
 
-Check values: P 10,000, 10%, 12 months → EMI 879.16, total 10,549.91. P 2,00,000, 11%, 24 → EMI 9,321.57.
+Check values, Flat: P 2,00,000, 13.29%, 12 months → interest 26,580, total 2,26,580, EMI 18,881.67; same for 24 months → total 2,53,160, EMI 10,548.33; P 10,000, 10%, 12 → total 11,000, EMI 916.67.
+Check values, Reducing: P 10,000, 10%, 12 months → EMI 879.16, total 10,549.91. P 2,00,000, 11%, 24 → EMI 9,321.57.
 
 ## UI, data & API
 
 | Item | Details |
 | --- | --- |
 | Route | `/debts?tab=all\|lent\|borrowed\|loan\|settled` (`Tabs` bound to URL) |
-| Models | `Debt { kind, personId, amount, date, dueDate?, note?, methodId?, countsInTotals, ratePct?, tenureMonths?, isDemo }`, `DebtPayment { debtId, amount, date, methodId?, note? }`, `Person { name }` |
+| Models | `Debt { kind, personId, amount, date, dueDate?, note?, methodId?, countsInTotals, ratePct?, tenureMonths?, interestMethod (FLAT \| REDUCING, default FLAT), isDemo }`, `DebtPayment { debtId, amount, date, methodId?, note? }`, `Person { name }` |
 | Queries | `listDebts(userId, tab)` with payments; status via `lib/domain/debt.ts` |
 | Actions | `createDebt`, `updateDebt`, `deleteDebt`, `addPayment`, `updatePayment`, `deletePayment` |
 | Revalidates | `/debts`, `/transactions`, `/dashboard`, `/budgets`, `/analytics` |
@@ -75,6 +79,7 @@ export const debtInput = z.object({
   countsInTotals: z.boolean().default(true),
   ratePct: z.coerce.number().min(0).max(100).optional(),
   tenureMonths: z.coerce.number().int().min(0).max(600).optional(),
+  interestMethod: z.enum(['FLAT', 'REDUCING']).default('FLAT'),
 }).refine(d => d.personId || d.personName, 'Add a name.');
 ```
 
@@ -88,6 +93,7 @@ export const debtInput = z.object({
 | BR-5.4 | Overpayment allowed; remaining clamped to 0 |
 | BR-5.5 | Deleting a record deletes its payments; deleting a payment asks for confirmation |
 | BR-5.6 | AI "repayment" attaches to the first open debt whose person matches (partial, case-insensitive); no match → nothing added |
+| BR-5.7 | Interest type is saved per loan and only read for LOAN records; other kinds store FLAT. Loans that existed before the field were migrated to FLAT; backups without it restore as FLAT |
 
 ## Edge cases
 
@@ -99,8 +105,10 @@ export const debtInput = z.object({
 
 | ID | Given | When | Then |
 | --- | --- | --- | --- |
-| AT-5.1 | — | Loan ৳10,000, 10%, 12 months | Hint "EMI ৳879 / month · total payable ৳10,550" |
+| AT-5.1 | — | Loan ৳10,000, 10%, 12 months, Flat (default) | Hint "EMI ৳917 / month · total payable ৳11,000" |
 | AT-5.2 | Name and amount typed | Switch Lent → Loan → Borrowed | Values kept; save creates Borrowed |
 | AT-5.3 | Lent ৳5,000 | Record ৳5,000 received | Moves to Settled; toast "<name>: fully settled" |
 | AT-5.4 | Due yesterday, unpaid | Open | First card, red Overdue; Overdue tile 1 |
 | AT-5.5 | Old loan, box unticked | Open `/transactions` | Loan received row "not counted", excluded from Money back in |
+| AT-5.6 | — | Loan ৳2,00,000, 13.29%, 12 months, Flat | Hint "EMI ৳18,882 / month · total payable ৳2,26,580"; each payment's interest share is 26,580 ÷ 2,26,580 |
+| AT-5.7 | — | Same loan, Reducing balance, saved | Hint "EMI ৳17,891 / month · total payable ৳2,14,688"; card shows "reducing balance"; edit dialog opens on Reducing balance |

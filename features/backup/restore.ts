@@ -163,6 +163,7 @@ export async function restoreBackup(userId: string, b: Backup): Promise<RestoreC
             countsInTotals: d.countsInTotals,
             ratePct: d.ratePct,
             tenureMonths: d.tenureMonths,
+            interestMethod: d.interestMethod,
             isDemo: d.isDemo,
             payments: {
               createMany: {

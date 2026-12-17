@@ -213,6 +213,7 @@ describe("interestBetween (Loan interest)", () => {
       date: "2026-10-01",
       ratePct: "10",
       tenureMonths: 12,
+      interestMethod: "REDUCING", // each loan's saved method is used
     });
     const flat = await seedDebt(a.id, {
       kind: "LOAN",
@@ -238,8 +239,9 @@ describe("interestBetween (Loan interest)", () => {
     });
     await payment(b, loanB.id, "9322", "2026-11-15"); // another user
 
-    // 18,644 × 0.106016 = 1,976.56; 879.16 × 0.052125 = 45.83
-    expect(await interestBetween(a.id, "2026-11-01", "2026-11-30")).toBe("2022.39");
+    // Flat 2,00,000 at 11% for 24: total 2,44,000, share 44,000 ÷ 2,44,000 → 18,644 × share
+    // = 3,362.03. Reducing 10,000 at 10% for 12: 879.16 × 0.052125 = 45.83.
+    expect(await interestBetween(a.id, "2026-11-01", "2026-11-30")).toBe("3407.86");
     expect(await interestBetween(a.id, "2026-09-01", "2026-09-30")).toBe("0.00");
   });
 
@@ -272,7 +274,7 @@ describe("interestBetween (Loan interest)", () => {
     const rows = await getBudgetProgress(a.id, "2026-11");
 
     expect(rows.map((r) => [r.name, r.spent])).toEqual([
-      ["All spending", "1988.28"],
+      ["All spending", "2681.02"], // 1,000 + flat interest 9,322 × 44,000 ÷ 2,44,000 = 1,681.02
       ["Food", "1000.00"],
     ]);
   });

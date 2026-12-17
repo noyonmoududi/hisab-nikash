@@ -86,6 +86,19 @@ describe("parseBackupFile version 1", () => {
     expect(result.backup.expenses[0]!.note).toBe("Lunch");
   });
 
+  test("a debt's interest method: kept when given, Flat for older backups, else a problem", () => {
+    const older = parseBackupFile(valid());
+    expect(older.ok && older.backup.debts[0]!.interestMethod).toBe("FLAT");
+
+    const file = valid();
+    (file.debts[0] as { interestMethod?: unknown }).interestMethod = "REDUCING";
+    const kept = parseBackupFile(file);
+    expect(kept.ok && kept.backup.debts[0]!.interestMethod).toBe("REDUCING");
+
+    (file.debts[0] as { interestMethod?: unknown }).interestMethod = "COMPOUND";
+    expect(problem(file).path).toBe("debts[0].interestMethod");
+  });
+
   test("accepts numbers for money", () => {
     const file = valid();
     (file.expenses[0] as { amount: unknown }).amount = 99.5;

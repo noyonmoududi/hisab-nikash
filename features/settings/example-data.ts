@@ -5,7 +5,7 @@
 
 import { addMonths } from "@/lib/domain/budget";
 import { addDays } from "@/lib/domain/dates";
-import { emi } from "@/lib/domain/debt";
+import { DEFAULT_INTEREST_METHOD, emi, type InterestMethod } from "@/lib/domain/debt";
 
 export type ExampleExpense = {
   date: string; // YYYY-MM-DD
@@ -39,6 +39,7 @@ export type ExampleDebt = {
   countsInTotals: boolean;
   ratePct: string | null;
   tenureMonths: number | null;
+  interestMethod: InterestMethod;
   payments: ExamplePayment[];
 };
 
@@ -165,7 +166,7 @@ export function exampleData(today: string): ExampleData {
     },
   ];
 
-  const loanEmi = emi(200000, 11, 24).toFixed(2);
+  const loanEmi = emi(200000, 11, 24, "FLAT").toFixed(2);
   const debts: ExampleDebt[] = [
     {
       kind: "LENT",
@@ -178,6 +179,7 @@ export function exampleData(today: string): ExampleData {
       countsInTotals: true,
       ratePct: null,
       tenureMonths: null,
+      interestMethod: DEFAULT_INTEREST_METHOD,
       payments: [{ date: ago(12), amount: "2000", method: "bKash" }],
     },
     {
@@ -191,6 +193,7 @@ export function exampleData(today: string): ExampleData {
       countsInTotals: true,
       ratePct: null,
       tenureMonths: null,
+      interestMethod: DEFAULT_INTEREST_METHOD,
       payments: [],
     },
     {
@@ -204,6 +207,7 @@ export function exampleData(today: string): ExampleData {
       countsInTotals: true,
       ratePct: null,
       tenureMonths: null,
+      interestMethod: DEFAULT_INTEREST_METHOD,
       payments: [],
     },
     {
@@ -217,6 +221,7 @@ export function exampleData(today: string): ExampleData {
       countsInTotals: false,
       ratePct: "11",
       tenureMonths: 24,
+      interestMethod: "FLAT",
       payments: [70, 40, 10].map((n) => ({ date: ago(n), amount: loanEmi, method: "Bank" })),
     },
   ];

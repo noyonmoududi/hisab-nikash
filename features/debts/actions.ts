@@ -10,7 +10,7 @@ import { NOT_FOUND, UNEXPECTED_ERROR_MESSAGE, type ActionResult } from "@/lib/ac
 import { requireUser } from "@/lib/auth/require-user";
 import { prisma } from "@/lib/db";
 
-import { debtInfo } from "@/lib/domain/debt";
+import { debtInfo, toDebtTerms } from "@/lib/domain/debt";
 import { todayInDhaka } from "@/lib/domain/dates";
 
 import {
@@ -105,7 +105,7 @@ async function resolvePerson(tx: Tx, userId: string, input: DebtInput): Promise<
 }
 
 function debtData(input: DebtInput) {
-  const { ratePct, tenureMonths } = loanTerms(input);
+  const { ratePct, tenureMonths, interestMethod } = loanTerms(input);
   return {
     kind: input.kind,
     amount: decimal(input.amount),
@@ -116,6 +116,7 @@ function debtData(input: DebtInput) {
     countsInTotals: input.countsInTotals,
     ratePct: ratePct === null ? null : decimal(ratePct),
     tenureMonths,
+    interestMethod,
   };
 }
 
@@ -241,6 +242,7 @@ async function lockDebt(tx: Tx, id: string, userId: string) {
       amount: true,
       ratePct: true,
       tenureMonths: true,
+      interestMethod: true,
       person: { select: { name: true } },
     },
   });
@@ -280,12 +282,7 @@ export async function addPayment(raw: unknown): Promise<ActionResult<AddPaymentR
     const outcome = await prisma.$transaction(async (tx) => {
       const debt = await lockDebt(tx, recordId, user.id);
       if (!debt) return null;
-      const terms = {
-        kind: debt.kind,
-        amount: Number(debt.amount),
-        ratePct: debt.ratePct === null ? null : Number(debt.ratePct),
-        tenureMonths: debt.tenureMonths,
-      };
+      const terms = toDebtTerms(debt);
       const before = debtInfo(terms, await paidOn(tx, recordId), today);
       const payment = await tx.debtPayment.create({
         data: { debtId: recordId, userId: user.id, ...paymentData(fields) },

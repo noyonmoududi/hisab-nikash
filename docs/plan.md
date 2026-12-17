@@ -91,6 +91,10 @@ Do not touch other features.
   - Read: spec 05 (FR-5.4, 5.6, Formulas, BR)
   - Build: payments CRUD, Pay 1 EMI, collapsible history, `interestBetween` used by budgets and dashboard
   - Done when: AT-5.3, AT-5.5 pass
+- [x] **T5.3 Loan interest type (added)**
+  - Read: spec 05 (FR-5.3, FR-5.5, Formulas, BR-5.7)
+  - Build: `Debt.interestMethod` (FLAT default, REDUCING) + migration (existing loans → FLAT); flat formula in `lib/domain/debt.ts`; every caller maps rows with `toDebtTerms`; dialog toggle, card label, AI snapshot/tools, backup, example data
+  - Done when: AT-5.1, AT-5.6, AT-5.7 pass
 
 ## Phase 6: Dashboard and analytics
 

@@ -103,6 +103,28 @@ describe("createDebt", () => {
     ]);
   });
 
+  test("AT-5.7 a loan saves its interest method; Flat when none is sent", async () => {
+    const a = await seedUser("a");
+    const loan = { kind: "LOAN", amount: "10000", ratePct: "10", tenureMonths: "12" };
+    await created(a, { ...loan, personName: "IDLC", interestMethod: "REDUCING" });
+    await created(a, { ...loan, personName: "BRAC Bank" });
+
+    const debts = await listDebts(a.id);
+    expect(debts.map((d) => [d.personName, d.interestMethod])).toEqual([
+      ["IDLC", "REDUCING"],
+      ["BRAC Bank", "FLAT"],
+    ]);
+  });
+
+  test("AT-5.7 a bad interest method is a field error, nothing saved", async () => {
+    const a = await seedUser("a");
+    actAs(a);
+    const result = await createDebt(input(a, { kind: "LOAN", interestMethod: "COMPOUND" }));
+    expect(result).toMatchObject({ ok: false });
+    if (!result.ok) expect(result.fieldErrors?.interestMethod).toBeDefined();
+    expect(await testDb.debt.count({ where: { userId: a.id } })).toBe(0);
+  });
+
   test("BR-5.2 an old debt can be saved as not counted", async () => {
     const a = await seedUser("a");
     await created(a, { countsInTotals: false });
@@ -182,9 +204,16 @@ describe("updateDebt", () => {
     const a = await seedUser("a");
     const id = await created(a, { kind: "LOAN", ratePct: "10", tenureMonths: "12" });
 
-    await updateDebt(id, input(a, { kind: "BORROWED", ratePct: "10", tenureMonths: "12" }));
+    await updateDebt(
+      id,
+      input(a, { kind: "BORROWED", ratePct: "10", tenureMonths: "12", interestMethod: "REDUCING" }),
+    );
 
-    expect((await listDebts(a.id))[0]).toMatchObject({ ratePct: null, tenureMonths: null });
+    expect((await listDebts(a.id))[0]).toMatchObject({
+      ratePct: null,
+      tenureMonths: null,
+      interestMethod: "FLAT",
+    });
   });
 
   test("rule 3: another user's record → Not found, unchanged", async () => {

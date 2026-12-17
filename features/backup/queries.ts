@@ -117,6 +117,7 @@ export async function buildBackup(userId: string, now: Date = new Date()): Promi
       countsInTotals: d.countsInTotals,
       ratePct: d.ratePct === null ? null : d.ratePct.toFixed(2),
       tenureMonths: d.tenureMonths,
+      interestMethod: d.interestMethod,
       isDemo: d.isDemo,
     })),
     payments: payments.map((p) => ({

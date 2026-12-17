@@ -10,6 +10,7 @@ import {
   methodName,
   personName,
 } from "@/features/settings/schema";
+import { DEFAULT_INTEREST_METHOD, INTEREST_METHODS } from "@/lib/domain/debt";
 
 // Spec 10 › Backup, import & delete (FR-10.1, FR-10.2, FR-10.5; BR-10.2, BR-10.3).
 // `backupV1` is the file `GET /api/export/backup` writes and `POST /api/import/backup` reads.
@@ -162,6 +163,8 @@ const debt = z.object({
       return String(v);
     }),
   tenureMonths: z.number().int().min(0).max(600).nullable().default(null),
+  /** Spec 05 Formulas. Older backups have none: Flat, like the migration did to existing loans. */
+  interestMethod: z.enum(INTEREST_METHODS).default(DEFAULT_INTEREST_METHOD),
   isDemo: z.boolean().default(false),
 });
 

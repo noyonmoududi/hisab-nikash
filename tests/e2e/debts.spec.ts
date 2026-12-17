@@ -8,7 +8,7 @@ import { expect, test } from "./fixtures";
 // history (FR-5.6) and payment rows on /transactions. Ownership and person linking (FR-5.9) are
 // covered in tests/integration/debts; tabs, sort and tiles in tests/unit/debts.
 
-test("AT-5.1 loan ৳10,000, 10%, 12 months → EMI hint ৳879 / month · total ৳10,550", async ({
+test("AT-5.1 loan ৳10,000, 10%, 12 months (Flat) → EMI hint ৳917 / month · total ৳11,000", async ({
   page,
   user,
 }) => {
@@ -23,19 +23,56 @@ test("AT-5.1 loan ৳10,000, 10%, 12 months → EMI hint ৳879 / month · total
   await dialog.getByLabel("Loan amount (principal) (৳)").fill("10000");
   await dialog.getByLabel("Interest rate (% per year)").fill("10");
   await dialog.getByLabel("Tenure (months)").fill("12");
+  await expect(dialog.getByRole("radio", { name: "Flat" })).toHaveAttribute("data-state", "on");
   await expect(dialog.getByTestId("emi-hint")).toHaveText(
-    "EMI ৳879 / month · total payable ৳10,550",
+    "EMI ৳917 / month · total payable ৳11,000",
   );
 
   await dialog.locator("#debt-person").fill("BRAC Bank");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Record added")).toBeVisible();
   const card = page.getByRole("article", { name: "Loan: BRAC Bank" });
-  await expect(card).toContainText("৳10,000 at 10% for 12 months");
-  await expect(card).toContainText("EMI ৳879");
-  await expect(card.getByTestId("debt-remaining")).toHaveText("৳10,550");
+  await expect(card).toContainText("৳10,000 at 10% flat for 12 months");
+  await expect(card).toContainText("EMI ৳917");
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳11,000");
   await expect(page.getByRole("group", { name: "Loans outstanding" })).toContainText(
-    "EMI ৳879 / month",
+    "EMI ৳917 / month",
+  );
+});
+
+test("AT-5.6 / AT-5.7 flat ৳2,00,000 at 13.29% for 12 → ৳2,26,580; Reducing balance is saved with the loan", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+
+  await page.goto("/debts");
+  await page.getByRole("button", { name: "+ Add record" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add lent, borrowed or loan" });
+  await dialog.getByRole("radio", { name: "Loan" }).click();
+  await dialog.getByLabel("Loan amount (principal) (৳)").fill("200000");
+  await dialog.getByLabel("Interest rate (% per year)").fill("13.29");
+  await dialog.getByLabel("Tenure (months)").fill("12");
+  await expect(dialog.getByTestId("emi-hint")).toHaveText(
+    "EMI ৳18,882 / month · total payable ৳2,26,580",
+  );
+
+  await dialog.getByRole("radio", { name: "Reducing balance" }).click();
+  await expect(dialog.getByTestId("emi-hint")).toHaveText(
+    "EMI ৳17,891 / month · total payable ৳2,14,688",
+  );
+  await dialog.locator("#debt-person").fill("City Bank");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Record added")).toBeVisible();
+
+  const card = page.getByRole("article", { name: "Loan: City Bank" });
+  await expect(card).toContainText("at 13.29% reducing balance for 12 months");
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳2,14,688");
+  await card.getByRole("button", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit record" });
+  await expect(edit.getByRole("radio", { name: "Reducing balance" })).toHaveAttribute(
+    "data-state",
+    "on",
   );
 });
 
@@ -199,8 +236,9 @@ test("FR-2.11 a debt row on /transactions opens the record editor", async ({ pag
   const dialog = page.getByRole("dialog", { name: "Edit record" });
   await expect(dialog.getByRole("radio", { name: "Loan" })).toHaveAttribute("data-state", "on");
   await expect(dialog.getByLabel("Interest rate (% per year)")).toHaveValue("11");
+  await expect(dialog.getByRole("radio", { name: "Flat" })).toHaveAttribute("data-state", "on");
   await expect(dialog.getByTestId("emi-hint")).toHaveText(
-    "EMI ৳9,322 / month · total payable ৳2,23,718",
+    "EMI ৳10,167 / month · total payable ৳2,44,000",
   );
   await dialog.getByLabel("Note").fill("Home loan");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -275,6 +313,7 @@ test("FR-5.4 Pay 1 EMI pre-fills the EMI and shows the interest share; FR-5.6 hi
     date: addDays(today, -40),
     ratePct: "10",
     tenureMonths: 12,
+    interestMethod: "REDUCING", // Pay 1 EMI follows the loan's saved method
   });
 
   await page.goto("/debts");
