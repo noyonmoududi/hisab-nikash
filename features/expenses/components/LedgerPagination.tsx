@@ -3,7 +3,9 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useTransition } from "react";
 
+import { LinkRefresh, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import {
   Pagination,
@@ -38,6 +40,8 @@ export function LedgerPagination({ page, pages, per, offset, rowCount, total }: 
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
   const hrefFor = (p: number) =>
     `${pathname}${updateLedgerSearch(searchParams.toString(), { page: String(p) })}`;
 
@@ -80,11 +84,11 @@ export function LedgerPagination({ page, pages, per, offset, rowCount, total }: 
         <Select
           value={String(per)}
           onValueChange={(v) =>
-            router.replace(
-              `${pathname}${updateLedgerSearch(searchParams.toString(), { per: v })}`,
-              {
-                scroll: false,
-              },
+            startTransition(() =>
+              router.replace(
+                `${pathname}${updateLedgerSearch(searchParams.toString(), { per: v })}`,
+                { scroll: false },
+              ),
             )
           }
         >
@@ -130,6 +134,7 @@ function PageButton({
     <Button variant="outline" size="icon" className={className} asChild>
       <Link href={href} aria-label={label} aria-current={current ? "page" : undefined}>
         {children}
+        <LinkRefresh />
       </Link>
     </Button>
   );

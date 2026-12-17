@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { CardGridSkeleton, TilesSkeleton } from "@/components/shell/Skeletons";
+import { RefreshRegion } from "@/components/shell/RefreshState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { DebtCard } from "@/features/debts/components/DebtCard";
@@ -50,25 +52,29 @@ export default async function DebtsPage({
         }
       />
 
-      <DebtTiles totals={totals} money={options.money} />
+      <RefreshRegion skeleton={<TilesSkeleton count={4} />}>
+        <DebtTiles totals={totals} money={options.money} />
+      </RefreshRegion>
 
       <DebtTabs tab={tab} />
 
-      <div id={DEBT_LIST_ID}>
-        {shown.length === 0 ? (
-          <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
-            {tab === "settled"
-              ? "Nothing settled yet."
-              : "Nothing here. Use + Add record to note money you lent, borrowed, or a loan."}
-          </div>
-        ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">
-            {shown.map((debt) => (
-              <DebtCard key={debt.id} debt={debt} options={options} />
-            ))}
-          </div>
-        )}
-      </div>
+      <RefreshRegion skeleton={<CardGridSkeleton />}>
+        <div id={DEBT_LIST_ID}>
+          {shown.length === 0 ? (
+            <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
+              {tab === "settled"
+                ? "Nothing settled yet."
+                : "Nothing here. Use + Add record to note money you lent, borrowed, or a loan."}
+            </div>
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">
+              {shown.map((debt) => (
+                <DebtCard key={debt.id} debt={debt} options={options} />
+              ))}
+            </div>
+          )}
+        </div>
+      </RefreshRegion>
     </div>
   );
 }

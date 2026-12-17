@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { monthName } from "@/lib/domain/budget";
 
 // Spec 03 FR-3.3: months with expenses, the current one and the next 3 ("upcoming"),
@@ -21,6 +22,7 @@ export function MonthPicker({ months, value, current }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
 
   return (
     <Select

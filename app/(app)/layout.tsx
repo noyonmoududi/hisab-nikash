@@ -1,3 +1,4 @@
+import { RefreshProvider } from "@/components/shell/RefreshState";
 import { AppSidebar } from "@/components/shell/AppSidebar";
 import { BottomNav } from "@/components/shell/BottomNav";
 import { MobileTopBar } from "@/components/shell/MobileTopBar";
@@ -16,31 +17,33 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const aiEnabled = isAiEnabled();
 
   return (
-    <div className="min-h-svh md:grid md:grid-cols-[220px_minmax(0,1fr)]">
-      <a
-        href="#content"
-        className="fixed top-2 left-2 z-50 -translate-y-20 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:translate-y-0 focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        Skip to content
-      </a>
-      <AppSidebar user={user} aiEnabled={aiEnabled} />
-      <MobileTopBar user={user} />
-      <div className="min-w-0 px-4 pb-[104px] md:px-7 md:pb-12">
-        {/* Top bar (prototype `.topbar`): sticky with a solid background on desktop once the
-            quick-add bar fills it; static on mobile, where the mobile top bar is sticky. */}
-        <div
-          className={cn(
-            "flex flex-col gap-2.5 pt-3 pb-3 md:pt-4",
-            aiEnabled && "md:sticky md:top-0 md:z-20 md:bg-background",
-          )}
+    <RefreshProvider>
+      <div className="min-h-svh md:grid md:grid-cols-[220px_minmax(0,1fr)]">
+        <a
+          href="#content"
+          className="fixed top-2 left-2 z-50 -translate-y-20 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:translate-y-0 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <QuickAddSlot aiEnabled={aiEnabled} />
+          Skip to content
+        </a>
+        <AppSidebar user={user} aiEnabled={aiEnabled} />
+        <MobileTopBar user={user} />
+        <div className="min-w-0 px-4 pb-[104px] md:px-7 md:pb-12">
+          {/* Top bar (prototype `.topbar`): sticky with a solid background on desktop once the
+            quick-add bar fills it; static on mobile, where the mobile top bar is sticky. */}
+          <div
+            className={cn(
+              "flex flex-col gap-2.5 pt-3 pb-3 md:pt-4",
+              aiEnabled && "md:sticky md:top-0 md:z-20 md:bg-background",
+            )}
+          >
+            <QuickAddSlot aiEnabled={aiEnabled} />
+          </div>
+          <main id="content" tabIndex={-1} className="outline-none">
+            {children}
+          </main>
         </div>
-        <main id="content" tabIndex={-1} className="outline-none">
-          {children}
-        </main>
+        <BottomNav aiEnabled={aiEnabled} />
       </div>
-      <BottomNav aiEnabled={aiEnabled} />
-    </div>
+    </RefreshProvider>
   );
 }

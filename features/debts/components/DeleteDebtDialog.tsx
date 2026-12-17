@@ -17,6 +17,8 @@ import {
 
 import { deleteDebt } from "../actions";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
+
 // Spec 05 BR-5.5: deleting a record deletes its payments. Copy from the design prototype:
 // "Delete record?" / "Delete <name> (<amount>) and all its payments?".
 
@@ -29,6 +31,7 @@ type Props = {
 
 export function DeleteDebtDialog({ id, description, open, onOpenChange }: Props) {
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
 
   function confirm(e: React.MouseEvent) {
     e.preventDefault(); // keep the dialog open until the action answers

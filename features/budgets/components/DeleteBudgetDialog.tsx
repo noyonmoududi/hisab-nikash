@@ -17,6 +17,8 @@ import {
 
 import { deleteBudget } from "../actions";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
+
 // Spec 03 FR-3.2, BR-3.7: delete confirms that transactions stay (and one-month limits go). Copy from the prototype.
 
 type Props = {
@@ -38,6 +40,7 @@ export function DeleteBudgetDialog({
   onOpenChange,
 }: Props) {
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
 
   function confirm(e: React.MouseEvent) {
     e.preventDefault(); // keep the dialog open until the action answers

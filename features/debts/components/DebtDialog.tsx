@@ -7,6 +7,7 @@ import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -165,6 +166,7 @@ export function DebtDialog({
   const isOpen = open ?? uncontrolledOpen;
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
   const editing = Boolean(debt);
   const symbol = currencySymbol(options.money);
 

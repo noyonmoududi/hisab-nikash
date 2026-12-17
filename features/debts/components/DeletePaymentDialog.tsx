@@ -17,6 +17,8 @@ import {
 
 import { deletePayment } from "../actions";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
+
 // Spec 05 BR-5.5: deleting a payment asks for confirmation. Copy from the design prototype:
 // "Delete payment?" / "<amount> on <date> for <name>" → "Payment removed".
 
@@ -29,6 +31,7 @@ type Props = {
 
 export function DeletePaymentDialog({ id, description, open, onOpenChange }: Props) {
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
 
   function confirm(e: React.MouseEvent) {
     e.preventDefault(); // keep the dialog open until the action answers

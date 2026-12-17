@@ -7,6 +7,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -96,6 +97,7 @@ export function PaymentDialog({
   const isOpen = open ?? uncontrolledOpen;
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
   const { money } = options;
 
   const form = useForm<FormInput, unknown, PaymentInput>({

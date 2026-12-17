@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { SavingsBodySkeleton } from "@/components/shell/Skeletons";
+import { RefreshRegion } from "@/components/shell/RefreshState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { GoalCard } from "@/features/savings/components/GoalCard";
@@ -47,37 +49,39 @@ export default async function SavingsPage() {
         }
       />
 
-      <SavingsTiles
-        totals={totals}
-        thisMonth={netValues.at(-1) ?? 0}
-        average={monthlyAverage(netValues)}
-        money={money}
-      />
+      <RefreshRegion skeleton={<SavingsBodySkeleton />} className="flex flex-col gap-[18px]">
+        <SavingsTiles
+          totals={totals}
+          thisMonth={netValues.at(-1) ?? 0}
+          average={monthlyAverage(netValues)}
+          money={money}
+        />
 
-      {goals.length === 0 ? (
-        <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
-          No savings goals yet. Add one, like an emergency fund or a new phone.
-        </div>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">
-          {goals.map((goal, i) => (
-            <GoalCard key={goal.id} goal={goal} index={i} options={options} />
-          ))}
-        </div>
-      )}
+        {goals.length === 0 ? (
+          <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
+            No savings goals yet. Add one, like an emergency fund or a new phone.
+          </div>
+        ) : (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">
+            {goals.map((goal, i) => (
+              <GoalCard key={goal.id} goal={goal} index={i} options={options} />
+            ))}
+          </div>
+        )}
 
-      <section
-        aria-label="Saved into goals"
-        className="min-w-0 rounded-[18px] border bg-card px-[18px] py-4"
-      >
-        <h2 className="mb-2.5 flex items-center justify-between gap-2 text-base font-semibold">
-          Saved into goals
-          <span className="font-sans text-[12.5px] font-medium text-muted-foreground">
-            net per month
-          </span>
-        </h2>
-        <SavingsChart data={chart} money={money} />
-      </section>
+        <section
+          aria-label="Saved into goals"
+          className="min-w-0 rounded-[18px] border bg-card px-[18px] py-4"
+        >
+          <h2 className="mb-2.5 flex items-center justify-between gap-2 text-base font-semibold">
+            Saved into goals
+            <span className="font-sans text-[12.5px] font-medium text-muted-foreground">
+              net per month
+            </span>
+          </h2>
+          <SavingsChart data={chart} money={money} />
+        </section>
+      </RefreshRegion>
     </div>
   );
 }

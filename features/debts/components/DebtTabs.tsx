@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { DEBT_LIST_ID, DEBT_TABS, TAB_LABELS, type DebtTab } from "../view";
@@ -14,6 +15,7 @@ export function DebtTabs({ tab }: { tab: DebtTab }) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
 
   return (
     <Tabs

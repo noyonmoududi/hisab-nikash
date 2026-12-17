@@ -4,6 +4,7 @@ import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -60,6 +61,7 @@ export function BudgetCard({ card, month, categories, budgets, money }: Props) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [resetting, startReset] = useTransition();
+  useRefreshOnPending(resetting);
   const limit = Number(card.monthLimit);
   const usualText = formatMoney(Number(card.limit), money);
   const chip =

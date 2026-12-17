@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { CardsBodySkeleton } from "@/components/shell/Skeletons";
+import { RefreshRegion } from "@/components/shell/RefreshState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import {
@@ -109,27 +111,30 @@ export default async function BudgetsPage({
         }
       />
 
-      <BudgetTiles totals={totals} perDay={perDay} money={money} />
+      <RefreshRegion skeleton={<CardsBodySkeleton />} className="flex flex-col gap-[18px]">
+        <BudgetTiles totals={totals} perDay={perDay} money={money} />
 
-      {cards.length === 0 ? (
-        <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
-          No budgets yet. Press “+ Budget” to set a monthly limit for a category or for all spending
-          {withAi ? ", or “Suggest with AI” to get limits from your last 3 months" : ""}.
-        </div>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">
-          {cards.map((card) => (
-            <BudgetCard
-              key={card.id}
-              card={card}
-              month={cardMonth}
-              categories={categories}
-              budgets={budgets}
-              money={money}
-            />
-          ))}
-        </div>
-      )}
+        {cards.length === 0 ? (
+          <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">
+            No budgets yet. Press “+ Budget” to set a monthly limit for a category or for all
+            spending
+            {withAi ? ", or “Suggest with AI” to get limits from your last 3 months" : ""}.
+          </div>
+        ) : (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] items-start gap-3.5">
+            {cards.map((card) => (
+              <BudgetCard
+                key={card.id}
+                card={card}
+                month={cardMonth}
+                categories={categories}
+                budgets={budgets}
+                money={money}
+              />
+            ))}
+          </div>
+        )}
+      </RefreshRegion>
     </div>
   );
 }

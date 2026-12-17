@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import { loadExampleData, removeExampleData } from "@/features/settings/actions";
 
@@ -25,6 +26,7 @@ const COPY = {
 export function ExampleDataButton({ mode }: { mode: "load" | "remove" }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
   const copy = COPY[mode];
 
   return (

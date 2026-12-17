@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { AnalyticsBodySkeleton } from "@/components/shell/Skeletons";
+import { RefreshRegion } from "@/components/shell/RefreshState";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { Skeleton } from "@/components/ui/skeleton";
 import { AnalyticsTiles } from "@/features/analytics/components/AnalyticsTiles";
 import { CategoryLegend } from "@/features/analytics/components/CategoryLegend";
 import {
@@ -49,9 +50,11 @@ export default async function AnalyticsPage({ searchParams }: Props) {
       />
       {/* id: the period tabs' aria-controls target (T8.2 a11y). */}
       <div id={ANALYTICS_CONTENT_ID} className="flex flex-col gap-[18px]">
-        <Suspense key={period} fallback={<AnalyticsSkeleton />}>
-          <AnalyticsContent userId={user.id} period={period} today={today} />
-        </Suspense>
+        <RefreshRegion skeleton={<AnalyticsBodySkeleton />} className="flex flex-col gap-[18px]">
+          <Suspense key={period} fallback={<AnalyticsBodySkeleton />}>
+            <AnalyticsContent userId={user.id} period={period} today={today} />
+          </Suspense>
+        </RefreshRegion>
       </div>
     </div>
   );
@@ -137,25 +140,5 @@ async function AnalyticsContent({
         </div>
       </div>
     </>
-  );
-}
-
-function AnalyticsSkeleton() {
-  return (
-    <div className="flex flex-col gap-[18px]" aria-busy="true">
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
-        {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-[86px] rounded-[18px]" />
-        ))}
-      </div>
-      <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Skeleton className="h-[300px] rounded-[18px]" />
-        <Skeleton className="h-[300px] rounded-[18px]" />
-      </div>
-      <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Skeleton className="h-[300px] rounded-[18px]" />
-        <Skeleton className="h-[300px] rounded-[18px]" />
-      </div>
-    </div>
   );
 }

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { DashboardBodySkeleton, PageSkeleton } from "@/components/shell/Skeletons";
+import { RefreshRegion } from "@/components/shell/RefreshState";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { Skeleton } from "@/components/ui/skeleton";
 import { InsightsCard } from "@/features/ai/components/InsightsCard";
 import { ExampleDataBanner, WelcomeBanner } from "@/features/dashboard/components/Banners";
 import { DailySpendingChart } from "@/features/dashboard/components/DailySpendingChart";
@@ -27,7 +28,17 @@ export default async function DashboardPage() {
   const user = await requireUser();
   const today = todayInDhaka();
   return (
-    <Suspense fallback={<DashboardSkeleton today={today} />}>
+    <Suspense
+      fallback={
+        <PageSkeleton
+          header={
+            <PageHeader title={monthName(today.slice(0, 7))} description="Loading this month…" />
+          }
+        >
+          <DashboardBodySkeleton />
+        </PageSkeleton>
+      }
+    >
       <DashboardContent user={user} today={today} />
     </Suspense>
   );
@@ -54,37 +65,21 @@ async function DashboardContent({ user, today }: { user: SessionUser; today: str
         actions={<NewExpenseButton options={options} />}
       />
 
-      <DashboardTiles data={data} money={money} />
+      <RefreshRegion skeleton={<DashboardBodySkeleton />} className="flex flex-col gap-[18px]">
+        <DashboardTiles data={data} money={money} />
 
-      <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Panel title="Daily spending" sub="last 30 days">
-          <DailySpendingChart data={chart} today={today} money={money} />
-        </Panel>
-        <BudgetsPanel budgets={topBudgets(data.budgets, settings.alertPct)} money={money} />
-      </div>
+        <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <Panel title="Daily spending" sub="last 30 days">
+            <DailySpendingChart data={chart} today={today} money={money} />
+          </Panel>
+          <BudgetsPanel budgets={topBudgets(data.budgets, settings.alertPct)} money={money} />
+        </div>
 
-      <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <RecentPanel rows={data.recent} options={options} />
-        {aiEnabled() ? <InsightsCard /> : null}
-      </div>
-    </div>
-  );
-}
-
-function DashboardSkeleton({ today }: { today: string }) {
-  return (
-    <div className="flex flex-col gap-[18px]" aria-busy="true">
-      <PageHeader title={monthName(today.slice(0, 7))} description="Loading this month…" />
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-6">
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-[86px] rounded-[18px]" />
-        ))}
-      </div>
-      <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Skeleton className="h-[230px] rounded-[18px]" />
-        <Skeleton className="h-[230px] rounded-[18px]" />
-      </div>
-      <Skeleton className="h-[320px] rounded-[18px] min-[900px]:w-[60%]" />
+        <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <RecentPanel rows={data.recent} options={options} />
+          {aiEnabled() ? <InsightsCard /> : null}
+        </div>
+      </RefreshRegion>
     </div>
   );
 }

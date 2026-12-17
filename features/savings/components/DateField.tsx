@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { calendarDropdownProps } from "@/lib/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 // A `YYYY-MM-DD` date picker (same look as the expense form's). With `clearable`, a blank
@@ -46,6 +47,7 @@ export function DateField({ id, value, onChange, invalid, clearable, placeholder
         <PopoverContent className="w-auto p-0" align="start">
           <Calendar
             mode="single"
+            {...calendarDropdownProps}
             selected={selected}
             defaultMonth={selected}
             onSelect={(d) => {

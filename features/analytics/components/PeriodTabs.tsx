@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { addMonths, monthName } from "@/lib/domain/budget";
@@ -31,6 +32,7 @@ export function PeriodTabs({ period, today }: { period: Period; today: string })
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
 
   const current = today.slice(0, 7);
   const isMonth = !isRangePeriod(period);

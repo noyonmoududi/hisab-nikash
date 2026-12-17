@@ -5,8 +5,10 @@ import { CalendarIcon, ChevronDown, Search, SlidersHorizontal } from "lucide-rea
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { calendarDropdownProps } from "@/lib/calendar";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -52,6 +54,7 @@ export function LedgerFilters({ filters, categories, methods, today }: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
+  useRefreshOnPending(pending);
   const currentSearch = useRef(searchParams.toString());
   currentSearch.current = searchParams.toString(); // fresh for the debounced search timer
 
@@ -305,6 +308,7 @@ function DateFilter({
         <PopoverContent className="w-auto p-0" align="start">
           <Calendar
             mode="single"
+            {...calendarDropdownProps}
             selected={selected}
             defaultMonth={selected}
             onSelect={(d) => {

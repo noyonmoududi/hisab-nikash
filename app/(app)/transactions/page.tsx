@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { TransactionsBodySkeleton } from "@/components/shell/Skeletons";
+import { RefreshRegion } from "@/components/shell/RefreshState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { DownloadCsvButton } from "@/features/expenses/components/DownloadCsvButton";
 import { KindsHelp } from "@/features/expenses/components/KindsHelp";
@@ -51,31 +53,33 @@ export default async function TransactionsPage({
         today={options.today}
       />
 
-      <LedgerTotals totals={ledger.totals} money={options.money} />
+      <RefreshRegion skeleton={<TransactionsBodySkeleton />} className="flex flex-col gap-[18px]">
+        <LedgerTotals totals={ledger.totals} money={options.money} />
 
-      <KindsHelp />
+        <KindsHelp />
 
-      <div className="rounded-[18px] border bg-card px-[18px] py-4">
-        {ledger.total === 0 ? (
-          <p className="px-2 py-[22px] text-center text-sm text-muted-foreground">
-            {filtered
-              ? `Nothing matches these filters.${filters.from || filters.to ? " Try a wider date range." : ""}`
-              : "No transactions yet. Add your first expense above."}
-          </p>
-        ) : (
-          <>
-            <LedgerList days={days} options={options} />
-            <LedgerPagination
-              page={ledger.page}
-              pages={ledger.pages}
-              per={ledger.per}
-              offset={ledger.offset}
-              rowCount={ledger.rowCount}
-              total={ledger.total}
-            />
-          </>
-        )}
-      </div>
+        <div className="rounded-[18px] border bg-card px-[18px] py-4">
+          {ledger.total === 0 ? (
+            <p className="px-2 py-[22px] text-center text-sm text-muted-foreground">
+              {filtered
+                ? `Nothing matches these filters.${filters.from || filters.to ? " Try a wider date range." : ""}`
+                : "No transactions yet. Add your first expense above."}
+            </p>
+          ) : (
+            <>
+              <LedgerList days={days} options={options} />
+              <LedgerPagination
+                page={ledger.page}
+                pages={ledger.pages}
+                per={ledger.per}
+                offset={ledger.offset}
+                rowCount={ledger.rowCount}
+                total={ledger.total}
+              />
+            </>
+          )}
+        </div>
+      </RefreshRegion>
     </div>
   );
 }
