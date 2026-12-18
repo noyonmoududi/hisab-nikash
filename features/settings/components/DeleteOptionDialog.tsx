@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { INDICATOR_ONLY, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -58,6 +59,8 @@ export function DeleteOptionDialog(props: Props) {
 
 function ConfirmDelete({ noun, name, hasBudget, onDelete, onClose }: Props) {
   const [pending, startTransition] = useTransition();
+  // Settings stay on screen while saving: only the "Updating…" pill and top bar show.
+  useRefreshOnPending(pending, INDICATOR_ONLY);
 
   function confirm(e: React.MouseEvent) {
     e.preventDefault(); // keep the dialog open until the action answers
@@ -111,6 +114,8 @@ function MoveAndDelete({
     targets.some((t) => t.id === defaultTargetId) ? defaultTargetId! : (targets[0]?.id ?? ""),
   );
   const [pending, startTransition] = useTransition();
+  // Settings stay on screen while saving: only the "Updating…" pill and top bar show.
+  useRefreshOnPending(pending, INDICATOR_ONLY);
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

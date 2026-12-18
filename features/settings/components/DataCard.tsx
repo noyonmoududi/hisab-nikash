@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { INDICATOR_ONLY, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,6 +65,8 @@ function RestoreBackupButton() {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [pending, startTransition] = useTransition();
+  // Settings stay on screen while saving: only the "Updating…" pill and top bar show.
+  useRefreshOnPending(pending, INDICATOR_ONLY);
 
   function close() {
     setOpen(false);
@@ -170,6 +173,8 @@ function DeleteAllButton() {
   const [open, setOpen] = useState(false);
   const [word, setWord] = useState("");
   const [pending, startTransition] = useTransition();
+  // Settings stay on screen while saving: only the "Updating…" pill and top bar show.
+  useRefreshOnPending(pending, INDICATOR_ONLY);
   const confirmed = word === DELETE_ALL_WORD;
 
   function remove(e: React.MouseEvent) {

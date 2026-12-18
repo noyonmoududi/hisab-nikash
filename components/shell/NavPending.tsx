@@ -7,6 +7,8 @@ import { useState, type MouseEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { LoadingPill, TopProgressBar } from "./ProgressIndicators";
+
 /**
  * Navigation feedback for the shell links. Pages are dynamic server renders, so a tap can take
  * a moment before the next page arrives; without feedback the app looks stuck (mobile most of all).
@@ -24,22 +26,17 @@ export function NavLinkIcon({ icon: Icon, className }: { icon: LucideIcon; class
 }
 
 /**
- * While the link's page loads: a thin progress bar across the top of the screen, and a
- * screen-reader status "Opening <label>…". The bar fades in after a short delay so fast
- * navigations don't flash.
+ * While the link's page loads: a progress bar across the top of the screen, an "Opening
+ * <label>…" pill that stays in view (above the bottom nav on mobile), and a screen-reader
+ * status. Both visuals fade in after a short delay so fast navigations don't flash.
  */
 export function NavProgress({ label }: { label: string }) {
   const { pending } = useLinkStatus();
   if (!pending) return null;
   return (
     <>
-      <span
-        aria-hidden
-        data-slot="nav-progress"
-        className="nav-progress pointer-events-none fixed inset-x-0 top-0 z-60 block h-0.75 overflow-hidden"
-      >
-        <span className="nav-progress-bar block h-full w-2/5 rounded-full bg-linear-to-r from-primary to-lime" />
-      </span>
+      <TopProgressBar />
+      <LoadingPill label={`Opening ${label}…`} />
       <span role="status" className="sr-only">
         Opening {label}…
       </span>

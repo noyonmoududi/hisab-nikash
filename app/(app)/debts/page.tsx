@@ -11,6 +11,7 @@ import { DebtTiles } from "@/features/debts/components/DebtTiles";
 import { getDebtFormOptions, listDebts } from "@/features/debts/queries";
 import {
   DEBT_LIST_ID,
+  DEBT_LIST_SCOPE,
   debtsForTab,
   debtTiles,
   kindForTab,
@@ -58,7 +59,7 @@ export default async function DebtsPage({
 
       <DebtTabs tab={tab} />
 
-      <RefreshRegion skeleton={<CardGridSkeleton />}>
+      <RefreshRegion skeleton={<CardGridSkeleton />} scope={DEBT_LIST_SCOPE}>
         <div id={DEBT_LIST_ID}>
           {shown.length === 0 ? (
             <div className="rounded-[18px] border bg-card px-2 py-[22px] text-center text-sm text-muted-foreground">

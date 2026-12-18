@@ -6,7 +6,7 @@ import { useTransition } from "react";
 import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-import { DEBT_LIST_ID, DEBT_TABS, TAB_LABELS, type DebtTab } from "../view";
+import { DEBT_LIST_ID, DEBT_LIST_SCOPE, DEBT_TABS, TAB_LABELS, type DebtTab } from "../view";
 
 // Spec 05 FR-5.7 and "Route": All, Lent, Borrowed, Loans, Settled, bound to `?tab=`.
 // Styled like the design prototype's `.seg` control. The list itself is rendered by the page.
@@ -15,7 +15,8 @@ export function DebtTabs({ tab }: { tab: DebtTab }) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
-  useRefreshOnPending(pending);
+  // Only the list changes with the tab; the tiles count every record.
+  useRefreshOnPending(pending, DEBT_LIST_SCOPE);
 
   return (
     <Tabs

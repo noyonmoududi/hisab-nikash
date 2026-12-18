@@ -23,6 +23,7 @@ import {
 } from "@/features/analytics/view";
 import { Panel } from "@/features/dashboard/components/Panels";
 import { LedgerList } from "@/features/expenses/components/LedgerList";
+import { LEDGER_TOTALS_SCOPE } from "@/features/expenses/filters";
 import { getExpenseFormOptions } from "@/features/expenses/queries";
 import { requireUser } from "@/lib/auth/require-user";
 import { addMonths, monthName } from "@/lib/domain/budget";
@@ -50,7 +51,11 @@ export default async function AnalyticsPage({ searchParams }: Props) {
       />
       {/* id: the period tabs' aria-controls target (T8.2 a11y). */}
       <div id={ANALYTICS_CONTENT_ID} className="flex flex-col gap-[18px]">
-        <RefreshRegion skeleton={<AnalyticsBodySkeleton />} className="flex flex-col gap-[18px]">
+        <RefreshRegion
+          skeleton={<AnalyticsBodySkeleton />}
+          scope={LEDGER_TOTALS_SCOPE}
+          className="flex flex-col gap-[18px]"
+        >
           <Suspense key={period} fallback={<AnalyticsBodySkeleton />}>
             <AnalyticsContent userId={user.id} period={period} today={today} />
           </Suspense>

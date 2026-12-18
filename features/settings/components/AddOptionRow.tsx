@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { INDICATOR_ONLY, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ActionResult } from "@/lib/action-result";
@@ -23,6 +24,8 @@ type Props = {
 export function AddOptionRow({ label, placeholder, maxLength, before, onAdd, onAdded }: Props) {
   const [value, setValue] = useState("");
   const [pending, startTransition] = useTransition();
+  // Settings stay on screen while saving: only the "Updating…" pill and top bar show.
+  useRefreshOnPending(pending, INDICATOR_ONLY);
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

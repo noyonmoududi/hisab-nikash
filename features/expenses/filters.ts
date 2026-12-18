@@ -206,3 +206,11 @@ export function dayLabel(iso: string, today: string): string {
     }).format(d);
   return `${name} · ${weekday}`;
 }
+
+/** Refresh scope of a page / rows-per-page change: only the list reloads, the totals stay. */
+export const LEDGER_LIST_SCOPE = "ledger-list";
+/**
+ * Refresh scope of an optimistic row delete (LedgerList): the row is already gone, so only the
+ * numbers that depend on it reload (transaction totals, the dashboard and analytics bodies).
+ */
+export const LEDGER_TOTALS_SCOPE = "ledger-totals";

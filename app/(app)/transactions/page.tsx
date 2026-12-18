@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { TransactionsBodySkeleton } from "@/components/shell/Skeletons";
+import { ListSkeleton, TilesSkeleton } from "@/components/shell/Skeletons";
 import { RefreshRegion } from "@/components/shell/RefreshState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { DownloadCsvButton } from "@/features/expenses/components/DownloadCsvButton";
@@ -10,7 +10,13 @@ import { LedgerList } from "@/features/expenses/components/LedgerList";
 import { LedgerPagination } from "@/features/expenses/components/LedgerPagination";
 import { LedgerTotals } from "@/features/expenses/components/LedgerTotals";
 import { NewExpenseButton } from "@/features/expenses/components/NewExpenseButton";
-import { dayLabel, hasFilters, parseLedgerParams } from "@/features/expenses/filters";
+import {
+  dayLabel,
+  hasFilters,
+  LEDGER_LIST_SCOPE,
+  LEDGER_TOTALS_SCOPE,
+  parseLedgerParams,
+} from "@/features/expenses/filters";
 import { getExpenseFormOptions, listLedger } from "@/features/expenses/queries";
 import { requireUser } from "@/lib/auth/require-user";
 
@@ -53,11 +59,14 @@ export default async function TransactionsPage({
         today={options.today}
       />
 
-      <RefreshRegion skeleton={<TransactionsBodySkeleton />} className="flex flex-col gap-[18px]">
+      {/* Filters and saves reload both; paging only the list, a row delete only the totals. */}
+      <RefreshRegion skeleton={<TilesSkeleton count={4} />} scope={LEDGER_TOTALS_SCOPE}>
         <LedgerTotals totals={ledger.totals} money={options.money} />
+      </RefreshRegion>
 
-        <KindsHelp />
+      <KindsHelp />
 
+      <RefreshRegion skeleton={<ListSkeleton />} scope={LEDGER_LIST_SCOPE}>
         <div className="rounded-[18px] border bg-card px-[18px] py-4">
           {ledger.total === 0 ? (
             <p className="px-2 py-[22px] text-center text-sm text-muted-foreground">

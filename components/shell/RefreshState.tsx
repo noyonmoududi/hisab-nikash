@@ -3,6 +3,10 @@
 import { useLinkStatus } from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
+import { cn } from "@/lib/utils";
+
+import { LoadingPill, TopProgressBar } from "./ProgressIndicators";
+
 /**
  * "Data is reloading" state for the whole app shell. A save, an update, a delete, or a
  * filter/month change runs in a transition whose pending state lasts until the server has
@@ -11,62 +15,105 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
  * that the numbers are being refreshed.
  */
 
-type RefreshContextValue = { busy: boolean; begin: () => void; end: () => void };
+/**
+ * A refresh either reloads the whole page (a save, a filter or month change: every number may
+ * change) or only one part of it (`scope`), e.g. the transaction pager or the debts tab, where
+ * the totals above stay the same. A scoped refresh only swaps the regions with that scope.
+ */
+const ALL = "*";
+/**
+ * A scope no region uses: only the "Updating…" pill and the top bar show. For saves whose
+ * screen must stay as it is (settings forms, an optimistic delete).
+ */
+export const INDICATOR_ONLY = "indicator";
+
+type RefreshContextValue = {
+  /** Running refreshes per scope; `*` is a whole-page refresh. */
+  counts: Record<string, number>;
+  begin: (scope: string) => void;
+  end: (scope: string) => void;
+};
 
 const RefreshContext = createContext<RefreshContextValue | null>(null);
 
 export function RefreshProvider({ children }: { children: React.ReactNode }) {
-  const [count, setCount] = useState(0);
-  const begin = useCallback(() => setCount((c) => c + 1), []);
-  const end = useCallback(() => setCount((c) => Math.max(0, c - 1)), []);
-  const value = useMemo(() => ({ busy: count > 0, begin, end }), [count, begin, end]);
-  return <RefreshContext.Provider value={value}>{children}</RefreshContext.Provider>;
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const begin = useCallback(
+    (scope: string) => setCounts((c) => ({ ...c, [scope]: (c[scope] ?? 0) + 1 })),
+    [],
+  );
+  const end = useCallback(
+    (scope: string) => setCounts((c) => ({ ...c, [scope]: Math.max(0, (c[scope] ?? 0) - 1) })),
+    [],
+  );
+  const value = useMemo(() => ({ counts, begin, end }), [counts, begin, end]);
+  const anyBusy = Object.values(counts).some((n) => n > 0);
+  return (
+    <RefreshContext.Provider value={value}>
+      {children}
+      {/* The regions may be scrolled out of view: keep the refresh visible on screen. */}
+      {anyBusy ? (
+        <>
+          <TopProgressBar />
+          <LoadingPill label="Updating…" />
+        </>
+      ) : null}
+    </RefreshContext.Provider>
+  );
 }
 
-/** Report a transition's pending state: while true, the page's data regions show skeletons. */
-export function useRefreshOnPending(pending: boolean) {
+/**
+ * Report a transition's pending state. While true, the page's data regions show skeletons:
+ * all of them, or with `scope` only the regions given that scope.
+ */
+export function useRefreshOnPending(pending: boolean, scope: string = ALL) {
   const ctx = useContext(RefreshContext);
   const begin = ctx?.begin;
   const end = ctx?.end;
   useEffect(() => {
     if (!pending || !begin || !end) return;
-    begin();
-    return end;
-  }, [pending, begin, end]);
+    begin(scope);
+    return () => end(scope);
+  }, [pending, begin, end, scope]);
 }
 
 /** Inside a `<Link>` that reloads the current page's data (e.g. a pagination link). */
-export function LinkRefresh() {
+export function LinkRefresh({ scope }: { scope?: string }) {
   const { pending } = useLinkStatus();
-  useRefreshOnPending(pending);
+  useRefreshOnPending(pending, scope);
   return null;
 }
 
 /**
- * A block of server-rendered data. While a refresh is running its content is hidden (but stays
+ * A block of server-rendered data. While a whole-page refresh (or one of its `scope`) is running its content is hidden (but stays
  * mounted, so open dialogs and their state survive) and the skeleton shows in its place.
  */
 export function RefreshRegion({
   skeleton,
+  scope,
   className,
   children,
 }: {
   skeleton: React.ReactNode;
+  /** Also show the skeleton for refreshes of this scope, not only whole-page ones. */
+  scope?: string;
   className?: string;
   children: React.ReactNode;
 }) {
-  const busy = useContext(RefreshContext)?.busy ?? false;
+  const counts = useContext(RefreshContext)?.counts;
+  const busy = !!counts && ((counts[ALL] ?? 0) > 0 || (!!scope && (counts[scope] ?? 0) > 0));
   return (
     <>
       {busy ? (
-        <div className={className} aria-busy="true" data-slot="refresh-skeleton">
+        <div className={cn("reveal", className)} aria-busy="true" data-slot="refresh-skeleton">
           {skeleton}
           <span role="status" className="sr-only">
             Updating…
           </span>
         </div>
       ) : null}
-      <div className={className} hidden={busy}>
+      {/* `reveal` replays each time the content is shown again, so fresh data fades in. */}
+      <div className={cn("reveal", className)} hidden={busy}>
         {children}
       </div>
     </>

@@ -147,10 +147,10 @@ export function SettingsBodySkeleton() {
   );
 }
 
-export function AssistantSkeleton() {
+/** The chat panel and the message box (assistant). */
+export function AssistantBodySkeleton() {
   return (
     <div className="flex flex-col gap-3">
-      <HeaderSkeleton />
       <Skeleton className="h-[55svh] rounded-[18px]" />
       <Skeleton className="h-12 rounded-xl" />
     </div>
@@ -166,7 +166,7 @@ export function PageSkeleton({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-[18px]" aria-busy="true">
+    <div className="reveal flex flex-col gap-[18px]" aria-busy="true">
       {header}
       {children}
       <span role="status" className="sr-only">

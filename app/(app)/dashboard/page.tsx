@@ -12,6 +12,7 @@ import { BudgetsPanel, Panel, RecentPanel } from "@/features/dashboard/component
 import { getDashboard } from "@/features/dashboard/queries";
 import { chartDayLabel, dashboardHeading, topBudgets } from "@/features/dashboard/view";
 import { NewExpenseButton } from "@/features/expenses/components/NewExpenseButton";
+import { LEDGER_TOTALS_SCOPE } from "@/features/expenses/filters";
 import { getExpenseFormOptions } from "@/features/expenses/queries";
 import { getSettings } from "@/features/settings/queries";
 import { aiEnabled } from "@/lib/ai";
@@ -65,7 +66,11 @@ async function DashboardContent({ user, today }: { user: SessionUser; today: str
         actions={<NewExpenseButton options={options} />}
       />
 
-      <RefreshRegion skeleton={<DashboardBodySkeleton />} className="flex flex-col gap-[18px]">
+      <RefreshRegion
+        skeleton={<DashboardBodySkeleton />}
+        scope={LEDGER_TOTALS_SCOPE}
+        className="flex flex-col gap-[18px]"
+      >
         <DashboardTiles data={data} money={money} />
 
         <div className="grid gap-3.5 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">

@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { INDICATOR_ONLY, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,6 +33,8 @@ export function RenameOptionDialog({ title, currentName, maxLength, onRename, on
   const [value, setValue] = useState(currentName);
   const [error, setError] = useState<string | undefined>();
   const [pending, startTransition] = useTransition();
+  // Settings stay on screen while saving: only the "Updating…" pill and top bar show.
+  useRefreshOnPending(pending, INDICATOR_ONLY);
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

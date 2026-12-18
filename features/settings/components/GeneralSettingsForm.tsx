@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { INDICATOR_ONLY, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -29,7 +30,9 @@ export function GeneralSettingsForm({ settings, methods }: Props) {
   const [values, setValues] = useState(settings);
   const [currencyText, setCurrencyText] = useState(settings.currency);
   const [currencyError, setCurrencyError] = useState<string | undefined>();
-  const [, startTransition] = useTransition();
+  const [pending, startTransition] = useTransition();
+  // Settings stay on screen while saving: only the "Updating…" pill and top bar show.
+  useRefreshOnPending(pending, INDICATOR_ONLY);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(

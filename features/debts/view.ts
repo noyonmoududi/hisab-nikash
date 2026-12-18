@@ -119,3 +119,5 @@ export function debtTiles(debts: Classified[]): DebtTiles {
 
 /** id of the records list on /debts, controlled by the debt tabs (T8.2 a11y). */
 export const DEBT_LIST_ID = "debt-records";
+/** Refresh scope of a tab switch: only the records list reloads, the tiles stay. */
+export const DEBT_LIST_SCOPE = "debt-list";

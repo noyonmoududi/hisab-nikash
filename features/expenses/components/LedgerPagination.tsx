@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-import { pageItems, PER_PAGE_OPTIONS, updateLedgerSearch } from "../filters";
+import { LEDGER_LIST_SCOPE, pageItems, PER_PAGE_OPTIONS, updateLedgerSearch } from "../filters";
 
 // Spec 02 FR-2.7: "Showing a–b of n", first/last/current ±1 page links, rows per page.
 // Prototype `.pager`. Page links keep the filters; rows per page resets to page 1.
@@ -41,7 +41,8 @@ export function LedgerPagination({ page, pages, per, offset, rowCount, total }: 
   const router = useRouter();
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
-  useRefreshOnPending(pending);
+  // Paging doesn't change the totals: only the list reloads.
+  useRefreshOnPending(pending, LEDGER_LIST_SCOPE);
   const hrefFor = (p: number) =>
     `${pathname}${updateLedgerSearch(searchParams.toString(), { page: String(p) })}`;
 
@@ -134,7 +135,7 @@ function PageButton({
     <Button variant="outline" size="icon" className={className} asChild>
       <Link href={href} aria-label={label} aria-current={current ? "page" : undefined}>
         {children}
-        <LinkRefresh />
+        <LinkRefresh scope={LEDGER_LIST_SCOPE} />
       </Link>
     </Button>
   );

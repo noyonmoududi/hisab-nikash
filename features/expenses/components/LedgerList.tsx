@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,7 +32,7 @@ import { formatMoney, type MoneySettings } from "@/lib/domain/money";
 import { cn } from "@/lib/utils";
 
 import { deleteExpense } from "../actions";
-import { dayLabel } from "../filters";
+import { dayLabel, LEDGER_TOTALS_SCOPE } from "../filters";
 import { KIND_LABELS, KIND_STYLE } from "../kinds";
 import type { DayGroup, ExpenseFormOptions, LedgerRow } from "../queries";
 import { ExpenseDialog, type EditableExpense } from "./ExpenseDialog";
@@ -80,7 +81,8 @@ export function LedgerList({ days, options, flat = false }: Props) {
     new Set(),
     (current, key) => new Set(current).add(key),
   );
-  const [, startTransition] = useTransition();
+  const [deletePending, startTransition] = useTransition();
+  useRefreshOnPending(deletePending, LEDGER_TOTALS_SCOPE);
   const [editing, setEditing] = useState<LedgerRow | null>(null);
   const [deleting, setDeleting] = useState<LedgerRow | null>(null);
   const [deletingGoalEntry, setDeletingGoalEntry] = useState<LedgerRow | null>(null);
