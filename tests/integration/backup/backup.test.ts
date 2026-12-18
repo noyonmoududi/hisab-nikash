@@ -9,7 +9,7 @@ import { todayInDhaka } from "@/lib/domain/dates";
 import { testDb } from "../../helpers/db";
 import { actAs, seedUser, type SeededUser } from "../helpers";
 
-// Spec 10 › Backup, import & delete: FR-10.1–10.5, BR-10.2, BR-10.3; AT-10.1–10.3.
+// Spec 10 › Backup, import & delete: FR-10.1–10.6, BR-10.2, BR-10.3; AT-10.1–10.3, AT-10.6, AT-10.7.
 // Calls the Route Handlers and the Server Action directly against the Neon test branch.
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -312,7 +312,7 @@ describe("POST /api/import/backup (FR-10.2)", () => {
     expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith("/", "layout");
   });
 
-  test("restore replaces current data instead of adding to it", async () => {
+  test("restore replaces expenses instead of adding to them; categories not in the file stay", async () => {
     const a = await seedUser("a");
     await richData(a);
     actAs(a);
@@ -328,7 +328,10 @@ describe("POST /api/import/backup (FR-10.2)", () => {
     const { res } = await restore(text);
 
     expect(res.status).toBe(200);
-    expect(await snapshot(a.id)).toEqual(before);
+    expect(await snapshot(a.id)).toEqual({
+      ...before,
+      categories: [...before.categories, JSON.stringify(["Pets", "#123456", 99])].sort(),
+    });
   });
 
   test("BR-10.2 ids in the file are never trusted: another user's backup touches only the signed-in user", async () => {
@@ -499,32 +502,26 @@ describe("POST /api/import/backup (FR-10.2)", () => {
       },
     };
 
+    const before = await snapshot(a.id);
+    const where = { userId: a.id };
+    const max = { _max: { sortOrder: true } } as const;
+    const nextCategory =
+      ((await testDb.category.aggregate({ where, ...max }))._max.sortOrder ?? -1) + 1;
+    const nextMethod =
+      ((await testDb.paymentMethod.aggregate({ where, ...max }))._max.sortOrder ?? -1) + 1;
+
     const { res, body } = await restore(JSON.stringify(prototype));
 
     expect(res.status).toBe(200);
     expect(body.ok).toBe(true);
     const s = await snapshot(a.id);
-    // Categories from the prototype's list in order, then those only named in the data.
+    // FR-10.2: the user's own are kept and matched by name; names only in the file are added
+    // after them ("Food", "Transport", "bKash", "Bank" already exist).
     expect(s.categories).toEqual(
-      [
-        ["Food", "#2f7fb5", 0],
-        ["Transport", "#3aa676", 1],
-        ["Pets", "#7a7f8c", 2],
-      ]
-        .map((r) => JSON.stringify(r))
-        .sort(),
+      [...before.categories, JSON.stringify(["Pets", "#7a7f8c", nextCategory])].sort(),
     );
-    expect(s.methods).toEqual(
-      [
-        ["Cash", 0],
-        ["bKash", 1],
-        ["Upay", 2],
-        ["Bank", 3],
-      ]
-        .map((r) => JSON.stringify(r))
-        .sort(),
-    );
-    expect(s.people).toEqual(['"BRAC Bank"', '"Rakib"']);
+    expect(s.methods).toEqual([...before.methods, JSON.stringify(["Upay", nextMethod])].sort());
+    expect(s.people).toEqual(before.people); // BRAC Bank, Rakib, Unused person
     expect(s.settings).toEqual({
       currency: "৳",
       numberFormat: "LAKH",
@@ -599,6 +596,90 @@ describe("POST /api/import/backup (FR-10.2)", () => {
         .map((r) => JSON.stringify(r))
         .sort(),
     );
+  });
+});
+
+describe("Import template (FR-10.6)", () => {
+  async function downloadTemplate() {
+    const res = await GET(new Request("http://localhost/api/export/template"), {
+      params: Promise.resolve({ kind: "template" }),
+    });
+    return { res, text: await res.text() };
+  }
+
+  test("AT-10.6 download the template and restore it unchanged: example rows in, own options kept", async () => {
+    const a = await seedUser("a");
+    await richData(a);
+    actAs(a);
+    const before = await snapshot(a.id);
+
+    const { res: got, text } = await downloadTemplate();
+    expect(got.status).toBe(200);
+    expect(got.headers.get("content-disposition")).toBe(
+      "attachment; filename=hisabnikash-import-template.json",
+    );
+    expect(JSON.parse(text)).not.toHaveProperty("settings");
+
+    const { res, body } = await restore(text);
+
+    expect(res.status).toBe(200);
+    expect(body.ok).toBe(true);
+    const s = await snapshot(a.id);
+    expect(s.settings).toEqual(before.settings);
+    expect(s.categories).toEqual(before.categories); // "Food" matched, not duplicated
+    expect(s.methods).toEqual(before.methods); // "Cash" matched
+    expect(s.people).toEqual(before.people); // "Rakib" matched
+    expect(s.expenses).toEqual([
+      JSON.stringify(["250.00", "2026-11-27", "Food", null, null, false]),
+    ]);
+    expect(s.budgets).toHaveLength(1);
+    expect(s.goals).toHaveLength(1);
+    expect(s.debts).toHaveLength(1);
+  });
+
+  test("AT-10.7 a file without settings: settings unchanged, nothing deleted, names matched, new ones added last", async () => {
+    const a = await seedUser("a");
+    await richData(a);
+    actAs(a);
+    const before = await snapshot(a.id);
+    const maxOrder =
+      (await testDb.category.aggregate({ where: { userId: a.id }, _max: { sortOrder: true } }))._max
+        .sortOrder ?? -1;
+    const file = {
+      version: 1,
+      categories: [
+        { id: "x", name: "Pets" },
+        { id: "y", name: "food", color: "#112233" },
+      ],
+      methods: [{ id: "m", name: "upay" }],
+      people: [{ id: "p", name: "rakib" }],
+      expenses: [{ id: "e", amount: "10", date: "2026-12-01", categoryId: "y", methodId: "m" }],
+      debts: [{ id: "d", kind: "BORROWED", personId: "p", amount: "300", date: "2026-12-02" }],
+    };
+
+    const { res } = await restore(JSON.stringify(file));
+
+    expect(res.status).toBe(200);
+    const s = await snapshot(a.id);
+    expect(s.settings).toEqual(before.settings);
+    const food = before.categories.find((c) => JSON.parse(c)[0] === "Food")!;
+    const [, , foodOrder] = JSON.parse(food) as [string, string, number];
+    expect(s.categories).toEqual(
+      [
+        ...before.categories.filter((c) => c !== food),
+        JSON.stringify(["Food", "#112233", foodOrder]), // file colour, own place
+        JSON.stringify(["Pets", "#7a7f8c", maxOrder + 1]),
+      ].sort(),
+    );
+    expect(s.methods.map((m) => JSON.parse(m)[0])).toContain("upay");
+    expect(s.methods).toHaveLength(before.methods.length + 1);
+    expect(s.people).toEqual(before.people);
+    expect(s.expenses).toEqual([
+      JSON.stringify(["10.00", "2026-12-01", "Food", "upay", null, false]),
+    ]);
+    expect(s.debts.map((d) => JSON.parse(d).slice(0, 3))).toEqual([
+      ["BORROWED", "Rakib", "300.00"],
+    ]);
   });
 });
 

@@ -48,9 +48,9 @@ describe("budgetInput", () => {
 
   test("CATEGORY needs a category id; ALL drops any category id", () => {
     expect(budgetInput.safeParse({ scope: "CATEGORY", limit: 100 }).success).toBe(false);
-    expect(
-      budgetInput.safeParse({ scope: "CATEGORY", categoryId: cuid, limit: 100 }).success,
-    ).toBe(true);
+    expect(budgetInput.safeParse({ scope: "CATEGORY", categoryId: cuid, limit: 100 }).success).toBe(
+      true,
+    );
     const all = budgetInput.parse({ scope: "ALL", categoryId: cuid, limit: 100 });
     expect(all).toEqual({ scope: "ALL", limit: 100 });
   });

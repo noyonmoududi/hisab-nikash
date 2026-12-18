@@ -84,16 +84,19 @@ export const backupSettings = z.object({
   aiLang: z.enum(AI_LANGS),
 });
 
+// Categories, methods and people are matched to the user's own by name on restore (FR-10.2), so
+// colour and order are optional: a matched category keeps its own when the file has none.
+const sortOrder = z.number().int().min(0).max(100_000).optional();
 const category = z.object({
   id: fileId,
   name: categoryName,
-  color: colorInput,
-  sortOrder: z.number().int().min(0).max(100_000),
+  color: colorInput.optional(),
+  sortOrder,
 });
 const method = z.object({
   id: fileId,
   name: methodName,
-  sortOrder: z.number().int().min(0).max(100_000),
+  sortOrder,
 });
 const person = z.object({ id: fileId, name: personName });
 
@@ -155,12 +158,13 @@ const debt = z.object({
     .default(null)
     .transform((v, ctx) => {
       if (v === null) return null;
-      const n = Number(v);
-      if (!Number.isFinite(n) || n < 0 || n > 100 || Math.round(n * 100) !== n * 100) {
+      // Checked as text: `0.07 * 100` is 7.000000000000001 in floating point (AT-10.8).
+      const s = String(v).trim();
+      if (!/^\d{1,3}(\.\d{1,2})?$/.test(s) || Number(s) > 100) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Use a rate from 0 to 100." });
         return z.NEVER;
       }
-      return String(v);
+      return s;
     }),
   tenureMonths: z.number().int().min(0).max(600).nullable().default(null),
   /** Spec 05 Formulas. Older backups have none: Flat, like the migration did to existing loans. */
@@ -181,7 +185,8 @@ export const backupV1 = z
   .object({
     version: z.literal(BACKUP_VERSION),
     exportedAt: z.string().optional(),
-    settings: backupSettings,
+    /** Absent (e.g. the import template, FR-10.6): the user's settings stay as they are. */
+    settings: backupSettings.optional(),
     categories: list(category),
     methods: list(method),
     people: list(person),
@@ -227,7 +232,9 @@ export const backupV1 = z
       if (id !== null && !ids.has(id)) issue(path, `No ${noun} with this id in the backup.`);
     };
 
-    ref(methods, b.settings.defaultMethodId, ["settings", "defaultMethodId"], "payment method");
+    if (b.settings) {
+      ref(methods, b.settings.defaultMethodId, ["settings", "defaultMethodId"], "payment method");
+    }
     b.expenses.forEach((e, i) => {
       ref(categories, e.categoryId, ["expenses", i, "categoryId"], "category");
       ref(methods, e.methodId, ["expenses", i, "methodId"], "payment method");

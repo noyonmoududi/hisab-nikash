@@ -1,4 +1,5 @@
 import { buildBackup } from "@/features/backup/queries";
+import { IMPORT_TEMPLATE_FILENAME, buildImportTemplate } from "@/features/backup/template";
 import { csvHeader, csvRow } from "@/features/expenses/csv";
 import { parseLedgerParams } from "@/features/expenses/filters";
 import { ledgerBatches } from "@/features/expenses/queries";
@@ -8,6 +9,7 @@ import { todayInDhaka } from "@/lib/domain/dates";
 // Spec 02 FR-2.10; task T2.3. `GET /api/export/csv?<history filter params>` streams the
 // filtered history as CSV, 1,000 rows per database batch.
 // Spec 10 FR-10.1; task T8.1. `GET /api/export/backup` downloads everything as JSON.
+// Spec 10 FR-10.6; task T8.1c. `GET /api/export/template` downloads the import template.
 
 type Params = { params: Promise<{ kind: string }> };
 
@@ -15,6 +17,7 @@ export async function GET(request: Request, { params }: Params) {
   const user = await requireUser();
   const { kind } = await params;
   if (kind === "backup") return backup(user.id);
+  if (kind === "template") return template();
   if (kind !== "csv") return new Response("Not found", { status: 404 });
 
   const { searchParams } = new URL(request.url);
@@ -62,10 +65,19 @@ export async function GET(request: Request, { params }: Params) {
 
 async function backup(userId: string): Promise<Response> {
   const data = await buildBackup(userId);
-  return new Response(JSON.stringify(data), {
+  return jsonFile(JSON.stringify(data), `hisabnikash-backup-${todayInDhaka()}.json`);
+}
+
+/** Indented, since people fill it in by hand. */
+function template(): Response {
+  return jsonFile(JSON.stringify(buildImportTemplate(), null, 2), IMPORT_TEMPLATE_FILENAME);
+}
+
+function jsonFile(body: string, filename: string): Response {
+  return new Response(body, {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename=hisabnikash-backup-${todayInDhaka()}.json`,
+      "Content-Disposition": `attachment; filename=${filename}`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },

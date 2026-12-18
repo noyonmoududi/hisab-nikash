@@ -152,6 +152,10 @@ Phase 7 is done on the Claude API. Phase 7b adds a local Ollama model without ch
 - [x] **T8.1 Backup, restore, delete all**
   - Read: `docs/specs/10-persistence.md`
   - Done when: AT-10.1 – AT-10.3 pass
+- [x] **T8.1c Import template; restore keeps categories, methods, people and settings**
+  - Read: `docs/specs/10-persistence.md` (FR-10.2, FR-10.3, FR-10.6)
+  - Build: `features/backup/template.ts`, `GET /api/export/template`, Restore dialog opens first with the template link, restore matches options by name, optional `settings`, loan rate checked as text
+  - Done when: AT-10.1 – AT-10.3 and AT-10.6 – AT-10.8 pass
 - [x] **T8.2 Hardening**
   - Build: security review (subagent: "find any query without userId, any client import of server code, any secret in client bundles"), accessibility pass (axe in Playwright), performance check with 10,000 seeded expenses
   - Done when: review findings fixed; NFR-4 measured

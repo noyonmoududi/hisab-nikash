@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { FileDown, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -34,7 +34,8 @@ export function DataCard({ hasDemo }: { hasDemo: boolean }) {
   return (
     <SettingsPanel id="settings-data" title="Backup & data">
       <p className="mb-3 text-[12.5px] text-muted-foreground">
-        Download a backup to keep your data safe, or restore one to replace what&apos;s here.
+        Download a backup to keep your data safe, or restore one (or a filled-in import template) to
+        bring your data in.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm" className={BUTTON}>
@@ -53,12 +54,21 @@ export function DataCard({ hasDemo }: { hasDemo: boolean }) {
 type ImportReply =
   { ok: true; data: { expenses: number } } | { ok: false; message: string; path?: string };
 
-/** FR-10.2, FR-10.3: pick a file, confirm, upload. */
+/**
+ * FR-10.2, FR-10.3, FR-10.6: the dialog opens first (with the import template link and "Choose
+ * file"), then confirms the picked file and uploads it.
+ */
 function RestoreBackupButton() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [pending, startTransition] = useTransition();
+
+  function close() {
+    setOpen(false);
+    setFile(null);
+  }
 
   function restore(e: React.MouseEvent) {
     e.preventDefault(); // keep the dialog open until the server answers
@@ -77,7 +87,7 @@ function RestoreBackupButton() {
       }
       if (reply.ok) {
         toast.success("Backup restored");
-        setFile(null);
+        close();
         router.refresh();
       } else {
         toast.error(reply.message);
@@ -106,26 +116,47 @@ function RestoreBackupButton() {
         variant="outline"
         size="sm"
         className={BUTTON}
-        onClick={() => input.current?.click()}
+        onClick={() => setOpen(true)}
       >
         Restore backup
       </Button>
-      <AlertDialog open={file !== null} onOpenChange={(open) => !open && !pending && setFile(null)}>
+      <AlertDialog
+        open={open || file !== null}
+        onOpenChange={(next) => !next && !pending && close()}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Restore this backup?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {file ? "Restore this backup?" : "Restore a backup"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This replaces all your current data. {file ? `File: ${file.name}` : ""}
+              {file
+                ? `This replaces your expenses, budgets, goals and debts. Your categories, payment methods, people and settings are kept. File: ${file.name}`
+                : "Choose a HisabNikash backup (.json, up to 5 MB). Bringing data from another app? Fill in the import template and restore it here."}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <a
+            href="/api/export/template"
+            download
+            className="inline-flex w-fit items-center gap-1.5 text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
+          >
+            <FileDown className="size-4" aria-hidden />
+            Download import template
+          </a>
           <AlertDialogFooter>
             <AlertDialogCancel className={BUTTON} disabled={pending}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction className={BUTTON} disabled={pending} onClick={restore}>
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
-              Restore
-            </AlertDialogAction>
+            {file ? (
+              <AlertDialogAction className={BUTTON} disabled={pending} onClick={restore}>
+                {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                Restore
+              </AlertDialogAction>
+            ) : (
+              <Button type="button" className={BUTTON} onClick={() => input.current?.click()}>
+                Choose file
+              </Button>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

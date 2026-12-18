@@ -8,7 +8,7 @@ import { MAX_BACKUP_BYTES } from "@/features/backup/schema";
 import { requireUser } from "@/lib/auth/require-user";
 import { crossSite } from "@/lib/auth/same-origin";
 
-// Spec 10 FR-10.2, FR-10.5, BR-10.2, BR-10.3; task T8.1. `POST /api/import/backup` with the
+// Spec 10 FR-10.2, FR-10.5, FR-10.6, BR-10.2, BR-10.3; tasks T8.1, T8.1c. `POST /api/import/backup` with the
 // backup file as the body (≤ 5 MB). Replies with JSON:
 //   200 { ok: true, data: RestoreCounts }
 //   400 { ok: false, message, path }  (path of the first bad value, AT-10.2)

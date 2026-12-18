@@ -42,9 +42,10 @@ Each route segment has `error.tsx` (with `reset()` "Try again") and `not-found.t
 | ID | Requirement |
 | --- | --- |
 | FR-10.1 | "Download backup" → `GET /api/export/backup` returns JSON `{ version: 1, exportedAt, settings, categories, methods, people, expenses, budgets, budgetOverrides, goals, goalEntries, debts, payments }` as `hisabnikash-backup-YYYY-MM-DD.json` |
-| FR-10.2 | "Restore backup" uploads to `POST /api/import/backup` (≤ 5 MB). Zod validates the whole file; one transaction deletes current data and inserts the backup with fresh ids, remapping references |
-| FR-10.3 | Restore confirms: "This replaces all your current data." |
+| FR-10.2 | "Restore backup" uploads to `POST /api/import/backup` (≤ 5 MB). Zod validates the whole file; one transaction deletes the current expenses, budgets (with overrides), goals (with entries) and debts (with payments) and inserts the file's with fresh ids, remapping references. Categories, methods and people are **kept**: each one in the file is matched to the user's by name (case-insensitive) or created after the user's own (category `color` and `sortOrder` are optional; a matched category takes the file's colour when given and keeps its place). `settings` is optional: when present it replaces the user's settings, when absent they stay |
+| FR-10.3 | "Restore backup" opens an `AlertDialog` first, with a "Download import template" link (FR-10.6) and "Choose file"; once a file is picked it confirms: "This replaces your expenses, budgets, goals and debts. Your categories, payment methods, people and settings are kept." |
 | FR-10.4 | "Delete all data" (`AlertDialog`, type DELETE) deletes expenses, budgets (with their overrides), goals, debts and people in one transaction; settings, categories, methods stay |
+| FR-10.6 | "Download import template" → `GET /api/export/template` returns `hisabnikash-import-template.json`: a version 1 file with a short `_readme` (format guide; ignored on restore), no `settings`, none of the default categories or methods, and one example row per section with only the required fields (category "Food", method "Cash", person "Rakib"). Restoring it unchanged is valid |
 | FR-10.5 | A backup from the claude.ai prototype (`tx`, `budgets`, `goals`, `debts`, `settings`) is accepted as `version: 0` and converted (categories and methods created by name) |
 
 Prototype backup shape (version 0):
@@ -81,3 +82,6 @@ Mapping: `tx[type=expense]` → Expense (ignore `type=income`); `budgets.categor
 | AT-10.3 | Prototype backup | Restore | Converted; categories/methods created by name |
 | AT-10.4 | Category used | Delete without target | "It's still used on n records." |
 | AT-10.5 | Fresh DB | `prisma migrate deploy` | Tables, view and indexes exist |
+| AT-10.6 | Import template | Download it and restore it unchanged | Valid; one example row of each kind; existing categories and methods kept, "Food"/"Cash" matched, not duplicated |
+| AT-10.7 | Own categories, methods, people and settings | Restore a file without `settings` that lists a new category and "food" | Settings unchanged; nothing deleted; "food" matched to "Food" (file colour); the new category is added last |
+| AT-10.8 | Loan rate 0.07 in a backup | Restore | Accepted (no float rounding error) |

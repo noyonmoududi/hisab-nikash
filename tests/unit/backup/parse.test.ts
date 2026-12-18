@@ -99,6 +99,34 @@ describe("parseBackupFile version 1", () => {
     expect(problem(file).path).toBe("debts[0].interestMethod");
   });
 
+  test("AT-10.8 a loan rate is checked as text: 0.07 and 13.29 pass, 3 decimals or over 100 fail", () => {
+    const rate = (ratePct: unknown) => {
+      const file = valid();
+      (file.debts[0] as { ratePct: unknown }).ratePct = ratePct;
+      return parseBackupFile(file);
+    };
+    for (const ok of [0.07, "0.07", 13.29, "13.29", 0, 100, "11.00"]) {
+      const result = rate(ok);
+      expect(result.ok && result.backup.debts[0]!.ratePct).toBe(String(ok));
+    }
+    for (const bad of [0.071, "100.01", -1, "abc", 1e21]) {
+      const result = rate(bad);
+      expect(!result.ok && result.path).toBe("debts[0].ratePct");
+    }
+  });
+
+  test("FR-10.2 settings, category colour and sort order are optional", () => {
+    const file: Record<string, unknown> & ReturnType<typeof valid> = valid();
+    delete (file as { settings?: unknown }).settings;
+    file.categories = [{ id: "c1", name: "Food" } as (typeof file.categories)[number]];
+    file.methods = [{ id: "m1", name: "Cash" } as (typeof file.methods)[number]];
+    const result = parseBackupFile(file);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.backup.settings).toBeUndefined();
+    expect(result.backup.categories[0]).toEqual({ id: "c1", name: "Food" });
+  });
+
   test("accepts numbers for money", () => {
     const file = valid();
     (file.expenses[0] as { amount: unknown }).amount = 99.5;

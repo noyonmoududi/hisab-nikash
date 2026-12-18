@@ -1,9 +1,11 @@
+import { readFile } from "node:fs/promises";
+
 import { testDb } from "../helpers/db";
 import { seedDebt, seedOptions } from "../helpers/seed";
 import { expect, test } from "./fixtures";
 
 // Spec 10 › Backup, import & delete, task T8.1: AT-10.1 through the Settings "Backup & data"
-// card (FR-10.1–10.4). AT-10.2 and AT-10.3 are covered against the routes in
+// card (FR-10.1–10.4), and AT-10.6 through the Restore dialog's template link (FR-10.6). AT-10.2 and AT-10.3 are covered against the routes in
 // tests/integration/backup; AT-10.2's message is checked here as a toast too.
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -61,7 +63,9 @@ test("AT-10.1 download backup, delete all, restore: records return with the same
   // Restore (FR-10.2, FR-10.3).
   await card.getByTestId("backup-file").setInputFiles(file);
   const restore = page.getByRole("alertdialog", { name: "Restore this backup?" });
-  await expect(restore).toContainText("This replaces all your current data.");
+  await expect(restore).toContainText(
+    "This replaces your expenses, budgets, goals and debts. Your categories, payment methods, people and settings are kept.",
+  );
   await restore.getByRole("button", { name: "Restore" }).click();
   // The first call compiles the route, and the restore transaction runs against Neon.
   await expect(page.getByText("Backup restored")).toBeVisible({ timeout: 30_000 });
@@ -124,4 +128,52 @@ test("AT-10.2 a file with an invalid expense: error toast; nothing changes", asy
     timeout: 30_000,
   });
   expect(await counts(user.id)).toEqual(before);
+});
+
+test("AT-10.6 the Restore dialog offers the import template; restoring it unchanged adds its rows", async ({
+  page,
+  user,
+}) => {
+  test.slow(); // cold compile of /settings and both routes
+  await seedOptions(user.id);
+  const before = await counts(user.id);
+
+  await page.goto("/settings");
+  const card = page.getByRole("region", { name: "Backup & data" });
+  await card.getByRole("button", { name: "Restore backup" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Restore a backup" });
+  await expect(dialog.getByRole("button", { name: "Choose file" })).toBeVisible();
+
+  const downloading = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: "Download import template" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("hisabnikash-import-template.json");
+  const file = await download.path();
+
+  // "Choose file" opens the file picker from inside the dialog.
+  const choosing = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Choose file" }).click();
+  // Under its real name: Playwright saves downloads under a random one.
+  await (
+    await choosing
+  ).setFiles({
+    name: download.suggestedFilename(),
+    mimeType: "application/json",
+    buffer: await readFile(file),
+  });
+  const confirm = page.getByRole("alertdialog", { name: "Restore this backup?" });
+  await expect(confirm).toContainText("hisabnikash-import-template.json");
+  await confirm.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("Backup restored")).toBeVisible({ timeout: 30_000 });
+
+  // "Food" and "Cash" matched the user's own; "Rakib" is new.
+  expect(await counts(user.id)).toEqual({
+    ...before,
+    expenses: 1,
+    goals: 1,
+    debts: 1,
+    people: before.people + 1,
+  });
+  const expense = await testDb.expense.findFirstOrThrow({ where: { userId: user.id } });
+  expect(expense.amount.toFixed(2)).toBe("250.00");
 });

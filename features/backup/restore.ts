@@ -4,10 +4,13 @@ import { prisma } from "@/lib/db";
 
 import type { Backup } from "./schema";
 
-// Spec 10 FR-10.2: one transaction deletes the user's current data and inserts the backup with
-// fresh database ids, remapping the file's references (BR-10.2). Any failure rolls everything
-// back, so a failed import changes nothing (BR-10.3). The backup must already be checked by
-// `parseBackupFile`. AI usage rows (AiRequest) are not user data in the backup and stay.
+// Spec 10 FR-10.2: one transaction deletes the user's expenses, budgets, goals and debts and
+// inserts the backup's with fresh database ids, remapping the file's references (BR-10.2).
+// Categories, methods and people are kept: each one in the file is matched to the user's own by
+// name (case-insensitive, like the unique indexes) or created after them. Settings change only
+// when the file has them. Any failure rolls everything back, so a failed import changes nothing
+// (BR-10.3). The backup must already be checked by `parseBackupFile`. AI usage rows (AiRequest)
+// are not user data in the backup and stay.
 
 export type RestoreCounts = {
   categories: number;
@@ -21,70 +24,113 @@ export type RestoreCounts = {
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const EXPENSE_CHUNK = 5_000;
+const FALLBACK_COLOR = "#7a7f8c";
+
+type Named = { id: string; name: string };
+
+/**
+ * file id → database id for `fileRows`, matched by name to `own` (the user's rows). Rows with a
+ * new name are created by `create` (given their position after the user's own) and matched by
+ * the names it returns.
+ */
+async function keepByName<T extends Named>(
+  fileRows: T[],
+  own: (Named & { sortOrder?: number })[],
+  create: (rows: { row: T; sortOrder: number }[]) => Promise<Named[]>,
+): Promise<{ ids: Map<string, string>; matched: { row: T; id: string }[] }> {
+  const byName = new Map(own.map((r) => [r.name.toLowerCase(), r.id]));
+  const matched: { row: T; id: string }[] = [];
+  const fresh: T[] = [];
+  for (const row of fileRows) {
+    const id = byName.get(row.name.toLowerCase());
+    if (id) matched.push({ row, id });
+    else fresh.push(row);
+  }
+  let next = own.reduce((max, r) => Math.max(max, (r.sortOrder ?? -1) + 1), 0);
+  const created = fresh.length
+    ? await create(fresh.map((row) => ({ row, sortOrder: next++ })))
+    : [];
+  for (const r of created) byName.set(r.name.toLowerCase(), r.id);
+  return {
+    ids: new Map(fileRows.map((r) => [r.id, byName.get(r.name.toLowerCase())!])),
+    matched,
+  };
+}
+
+const bySortOrder = <T extends { sortOrder?: number }>(rows: T[]) =>
+  rows
+    .map((row, i) => ({ row, i }))
+    .sort((a, b) => (a.row.sortOrder ?? a.i) - (b.row.sortOrder ?? b.i) || a.i - b.i)
+    .map(({ row }) => row);
 
 export async function restoreBackup(userId: string, b: Backup): Promise<RestoreCounts> {
   return prisma.$transaction(
     async (tx) => {
       const where = { userId };
-      // Children first: expenses and debts hold Restrict references to categories, methods, people.
       await tx.expense.deleteMany({ where });
       await tx.budget.deleteMany({ where }); // overrides cascade
       await tx.goal.deleteMany({ where }); // entries cascade
       await tx.debt.deleteMany({ where }); // payments cascade
-      await tx.person.deleteMany({ where });
-      await tx.category.deleteMany({ where });
-      await tx.paymentMethod.deleteMany({ where });
 
-      /** file id → new database id, matched through the (unique, case-insensitive) name. */
-      const remap = (
-        fileRows: { id: string; name: string }[],
-        dbRows: { id: string; name: string }[],
-      ) => {
-        const byName = new Map(dbRows.map((r) => [r.name.toLowerCase(), r.id]));
-        return new Map(fileRows.map((r) => [r.id, byName.get(r.name.toLowerCase())!]));
-      };
       const select = { id: true, name: true } as const;
+      const [ownCategories, ownMethods, ownPeople] = await Promise.all([
+        tx.category.findMany({ where, select: { ...select, sortOrder: true, color: true } }),
+        tx.paymentMethod.findMany({ where, select: { ...select, sortOrder: true } }),
+        tx.person.findMany({ where, select }),
+      ]);
 
-      const categories = remap(
-        b.categories,
-        await tx.category.createManyAndReturn({
-          data: b.categories.map(({ name, color, sortOrder }) => ({
+      const cat = await keepByName(bySortOrder(b.categories), ownCategories, (rows) =>
+        tx.category.createManyAndReturn({
+          data: rows.map(({ row, sortOrder }) => ({
             userId,
-            name,
-            color,
+            name: row.name,
+            color: row.color ?? FALLBACK_COLOR,
             sortOrder,
           })),
           select,
         }),
       );
-      const methods = remap(
-        b.methods,
-        await tx.paymentMethod.createManyAndReturn({
-          data: b.methods.map(({ name, sortOrder }) => ({ userId, name, sortOrder })),
-          select,
-        }),
-      );
-      const people = remap(
-        b.people,
-        await tx.person.createManyAndReturn({
-          data: b.people.map(({ name }) => ({ userId, name })),
-          select,
-        }),
-      );
+      // A matched category takes the file's colour when it has one; its place stays.
+      const colorOf = new Map(ownCategories.map((c) => [c.id, c.color]));
+      for (const { row, id } of cat.matched) {
+        if (row.color && row.color !== colorOf.get(id)) {
+          await tx.category.update({ where: { id, userId }, data: { color: row.color } });
+        }
+      }
+      const categories = cat.ids;
+
+      const methods = (
+        await keepByName(bySortOrder(b.methods), ownMethods, (rows) =>
+          tx.paymentMethod.createManyAndReturn({
+            data: rows.map(({ row, sortOrder }) => ({ userId, name: row.name, sortOrder })),
+            select,
+          }),
+        )
+      ).ids;
+      const people = (
+        await keepByName(b.people, ownPeople, (rows) =>
+          tx.person.createManyAndReturn({
+            data: rows.map(({ row }) => ({ userId, name: row.name })),
+            select,
+          }),
+        )
+      ).ids;
       const method = (id: string | null) => (id === null ? null : methods.get(id)!);
 
-      const settings = {
-        currency: b.settings.currency,
-        numberFormat: b.settings.numberFormat,
-        defaultMethodId: method(b.settings.defaultMethodId),
-        alertPct: b.settings.alertPct,
-        aiLang: b.settings.aiLang,
-      };
-      await tx.userSettings.upsert({
-        where: { userId },
-        update: settings,
-        create: { userId, ...settings },
-      });
+      if (b.settings) {
+        const settings = {
+          currency: b.settings.currency,
+          numberFormat: b.settings.numberFormat,
+          defaultMethodId: method(b.settings.defaultMethodId),
+          alertPct: b.settings.alertPct,
+          aiLang: b.settings.aiLang,
+        };
+        await tx.userSettings.upsert({
+          where: { userId },
+          update: settings,
+          create: { userId, ...settings },
+        });
+      }
 
       for (let i = 0; i < b.expenses.length; i += EXPENSE_CHUNK) {
         await tx.expense.createMany({

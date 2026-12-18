@@ -16,7 +16,6 @@ import {
 // prototype are converted to version 1 first (AT-10.3).
 
 export const NOT_A_BACKUP = "That doesn't look like a HisabNikash backup.";
-const FALLBACK_COLOR = "#7a7f8c";
 const OTHER_CATEGORY = "Other";
 const ALL_SPENDING = "all spending";
 
@@ -200,11 +199,8 @@ export function convertV0(v0: BackupV0): BackupInput {
       alertPct: nearestAlertPct(s.alertPct),
       aiLang: (s.aiLang ?? "").toLowerCase() === "bn" ? "BN" : "EN",
     },
-    categories: categories.rows.map((c, i) => ({
-      ...c,
-      color: colors.get(c.id) ?? FALLBACK_COLOR,
-      sortOrder: i,
-    })),
+    // No colour in the prototype: a matched category keeps its own, a new one gets the fallback.
+    categories: categories.rows.map((c, i) => ({ ...c, color: colors.get(c.id), sortOrder: i })),
     methods: methods.rows.map((m, i) => ({ ...m, sortOrder: i })),
     people: people.rows,
     expenses,
