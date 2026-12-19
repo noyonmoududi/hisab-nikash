@@ -98,6 +98,9 @@ export function LoginForm({ next }: { next: string }) {
     run("google", async () => {
       const auth = await firebaseAuth();
       const provider = new GoogleAuthProvider();
+      // Always show Google's account chooser. Signing out of HisabNikash doesn't sign the
+      // browser out of Google, so without this Google silently reuses the last account.
+      provider.setCustomParameters({ prompt: "select_account" });
       try {
         const { user } = await signInWithPopup(auth, provider);
         await startSession(user, next);

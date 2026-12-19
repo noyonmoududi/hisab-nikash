@@ -12,7 +12,7 @@ Users sign in with Firebase Authentication; the server turns the Firebase ID tok
 ## Sign-in flow
 
 1. `/login` renders a shadcn `Card` with "Continue with Google" and an email/password form (sign-up, sign-in, "Forgot password").
-2. The client calls `signInWithPopup(GoogleAuthProvider)` or `signInWithEmailAndPassword`, then `user.getIdToken()`.
+2. The client calls `signInWithPopup(GoogleAuthProvider)` or `signInWithEmailAndPassword`, then `user.getIdToken()`. The Google provider sets `prompt: 'select_account'`, so after sign-out the user can choose a different Google account instead of Google silently reusing the last one.
 3. The client POSTs `{ idToken }` to `/api/auth/session`.
 4. The handler verifies the token (`adminAuth.verifyIdToken`, rejecting tokens older than 5 minutes via `auth_time`), creates a session cookie (`adminAuth.createSessionCookie`, 5 days) and sets `__session` (httpOnly, Secure, SameSite=Lax, Path=/).
 5. The handler upserts `User` by `firebaseUid`. On first sign-in it also creates `UserSettings`, 14 default categories with colours, 6 default payment methods, and sets Cash as the default method, in one transaction.
