@@ -108,25 +108,40 @@ test("AT-4.3 target ৳80,000, saved ৳30,000, deadline in 152 days → ৳10,0
   await expect(page.getByRole("group", { name: "Goals reached" })).toContainText("1 of 3");
 });
 
-test("AT-4.4 “Show history” lists entries with edit/delete; label becomes “Hide history”", async ({
+test("AT-4.4 “View history” opens a modal, latest entry first, with edit/delete", async ({
   page,
   user,
 }) => {
-  await seedOptions(user.id);
-  await seedGoal(user.id, { target: "20000", saved: "5000" });
+  const { methods } = await seedOptions(user.id);
+  const goal = await seedGoal(user.id, { target: "20000", saved: "5000" });
+  await testDb.goalEntry.create({
+    data: {
+      userId: user.id,
+      goalId: goal.id,
+      amount: "1000",
+      date: day(addDays(todayInDhaka(), -3)),
+      methodId: methods.bKash,
+      isOpening: false,
+    },
+  });
 
   await page.goto("/savings");
   const card = page.getByRole("article", { name: "Emergency fund goal" });
   await expect(card.getByTestId("goal-entry")).toHaveCount(0);
-  await card.getByRole("button", { name: "Show history (1)" }).click();
-  await expect(card.getByRole("button", { name: "Hide history (1)" })).toBeVisible();
-  const row = card.getByTestId("goal-entry");
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Added · Today");
-  await expect(row).toContainText("saved before tracking");
-  await expect(row).toContainText("+৳5,000");
-  await expect(card).toContainText("Added ৳5,000 · withdrawn ৳0");
+  await card.getByRole("button", { name: "View history (2)" }).click();
+  const modal = page.getByRole("dialog", { name: "Emergency fund history" });
+  await expect(modal).toContainText("2 entries · saved ৳6,000 of ৳20,000");
+  const rows = modal.getByTestId("goal-entry");
+  await expect(rows).toHaveCount(2);
+  // Latest first: the opening entry (today) above the deposit from 3 days ago.
+  await expect(rows.nth(0)).toContainText("Added · Today");
+  await expect(rows.nth(0)).toContainText("saved before tracking");
+  await expect(rows.nth(0)).toContainText("+৳5,000");
+  await expect(rows.nth(1)).toContainText("bKash");
+  await expect(rows.nth(1)).toContainText("+৳1,000");
+  await expect(modal).toContainText("Added ৳6,000 · withdrawn ৳0");
 
+  const row = rows.nth(0);
   await row.getByRole("button", { name: "Actions for Added · Today" }).click();
   await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
@@ -137,7 +152,7 @@ test("AT-4.4 “Show history” lists entries with edit/delete; label becomes �
   await dialog.getByLabel("Amount (৳)").fill("6000");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Savings entry updated")).toBeVisible();
-  await expect(card.getByTestId("goal-saved")).toHaveText("৳6,000");
+  await expect(modal).toContainText("saved ৳7,000 of ৳20,000");
 
   // Delete it.
   await row.getByRole("button", { name: "Actions for Added · Today" }).click();
@@ -149,10 +164,12 @@ test("AT-4.4 “Show history” lists entries with edit/delete; label becomes �
     })
     .click();
   await expect(page.getByText("Savings entry removed")).toBeVisible();
-  await expect(card.getByTestId("goal-saved")).toHaveText("৳0");
+  await expect(rows).toHaveCount(1);
 
-  await card.getByRole("button", { name: "Hide history (0)" }).click();
-  await expect(card.getByRole("button", { name: "Show history (0)" })).toBeVisible();
+  // While the modal is open Radix hides the page from role queries: close it first.
+  await modal.getByRole("button", { name: "Close" }).click();
+  await expect(card.getByTestId("goal-saved")).toHaveText("৳1,000");
+  await expect(card.getByRole("button", { name: "View history (1)" })).toBeVisible();
 });
 
 test("AT-4.5 deposit ৳1,000 today → “Saved to <goal>” row on /transactions, −৳1,000", async ({
@@ -225,4 +242,35 @@ test("edit and delete a goal; deleting shows the saved amount", async ({ page, u
   await expect(page.getByText("Goal deleted")).toBeVisible();
   await expect(page.getByText("No savings goals yet.")).toBeVisible();
   expect(await testDb.goalEntry.count({ where: { userId: user.id } })).toBe(0);
+});
+
+test("AT-4.6 search goals by name; tiles ignore it; FR-4.8 each card has its own mini graph", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+  await seedGoal(user.id, { name: "Emergency fund", target: "20000", saved: "5000" });
+  await seedGoal(user.id, { name: "New phone", target: "30000", saved: "1000" });
+  await seedGoal(user.id, { name: "Phone case", target: "1500" });
+
+  await page.goto("/savings");
+  await expect(page.getByRole("region", { name: "Saved into goals" })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("article", { name: "New phone goal" })
+      .getByRole("img", { name: /^New phone: net saved per month/ }),
+  ).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Search" }).fill("PHONE");
+  await expect(page).toHaveURL(/[?&]q=PHONE/);
+  await expect(page.getByTestId("goal-card")).toHaveCount(2);
+  await expect(page.getByRole("article", { name: "New phone goal" })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Phone case goal" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Goals 2 of 3/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Saved in goals" })).toContainText("৳6,000");
+
+  await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
+  await expect(page.getByText('No goals match "zzz".')).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search" }).fill("");
+  await expect(page.getByTestId("goal-card")).toHaveCount(3);
 });

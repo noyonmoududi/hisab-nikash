@@ -123,6 +123,40 @@ export async function monthlyGoalNet(
   return keys.map((month) => ({ month, net: byMonth.get(month) ?? "0" }));
 }
 
+/**
+ * FR-4.8 (T4.3): the same monthly net per goal, for each card's mini graph. Every goal of the
+ * user gets all `months` keys (oldest first, "0" for quiet months); openings left out (BR-4.3).
+ */
+export async function monthlyNetByGoal(
+  userId: string,
+  months = 6,
+  today: string = todayInDhaka(),
+): Promise<Record<string, MonthlyNet[]>> {
+  const current = today.slice(0, 7);
+  const keys = Array.from({ length: months }, (_, i) => addMonths(current, i - months + 1));
+  const from = monthBounds(keys[0]!).from;
+  const to = monthBounds(current).to;
+
+  const [goals, rows] = await Promise.all([
+    prisma.goal.findMany({ where: { userId }, select: { id: true } }),
+    prisma.$queryRaw<{ goalId: string; month: string; net: Prisma.Decimal }[]>`
+      SELECT "goalId", to_char(date, 'YYYY-MM') AS month, SUM(amount) AS net
+      FROM "GoalEntry"
+      WHERE "userId" = ${userId}
+        AND NOT "isOpening"
+        AND date >= ${from}::date
+        AND date < ${to}::date
+      GROUP BY 1, 2`,
+  ]);
+  const net = new Map(rows.map((r) => [`${r.goalId}:${r.month}`, r.net.toString()]));
+  return Object.fromEntries(
+    goals.map((g) => [
+      g.id,
+      keys.map((month) => ({ month, net: net.get(`${g.id}:${month}`) ?? "0" })),
+    ]),
+  );
+}
+
 /** FR-4.3: what the add-money / withdraw dialog needs. Matches `ExpenseFormOptions`' shape. */
 export type GoalEntryOptions = {
   methods: { id: string; name: string }[];

@@ -1,10 +1,9 @@
 "use client";
 
-import { ChevronDown, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,8 +20,8 @@ import type { DebtFormOptions, DebtPaymentView, DebtView } from "../queries";
 import { DeletePaymentDialog } from "./DeletePaymentDialog";
 import { PaymentDialog } from "./PaymentDialog";
 
-// Spec 05 FR-5.6, BR-5.3, BR-5.5. Layout from the design prototype's histBlock()/debtHistory():
-// dashed toggle "Show history (n)" (payments + the opening row), payments newest first, then
+// Spec 05 FR-5.6, BR-5.3, BR-5.5. One record's history inside the group's history modal
+// (T5.4; it was a "Show history" collapsible on the card before): payments newest first, then
 // the opening row, then "<Received> ৳X of ৳Y" with "৳Z left". Payment rows: edit, delete;
 // opening row: edit (the record's own dialog, owned by the card). Labels follow the current
 // kind (BR-5.3).
@@ -75,7 +74,6 @@ function RowMenu({
 }
 
 export function DebtHistory({ debt, options, onEditRecord }: Props) {
-  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<DebtPaymentView | null>(null);
   const [deleting, setDeleting] = useState<DebtPaymentView | null>(null);
   const { money, today } = options;
@@ -88,77 +86,57 @@ export function DebtHistory({ debt, options, onEditRecord }: Props) {
     .join(" · ");
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          className="flex w-full items-center justify-between border-t border-dashed pt-2 text-[13px] font-semibold text-primary"
-        >
-          <span>
-            {open ? "Hide" : "Show"} history ({debt.payments.length + 1})
-          </span>
-          <ChevronDown
-            aria-hidden
-            className={cn("size-3.5 transition-transform", open && "rotate-180")}
-          />
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="flex flex-col text-[13px]">
-          <ul aria-label={`${debt.personName} history`}>
-            {debt.payments.map((p) => {
-              const title = `${payWord} · ${shortDay(p.date, today)}`;
-              const sub = [p.methodName, p.note].filter(Boolean).join(" · ");
-              return (
-                <li key={p.id} data-testid="debt-payment" className={row}>
-                  <div className="min-w-0">
-                    <p className="font-medium">{title}</p>
-                    {sub ? (
-                      <p className="truncate text-[12px] text-muted-foreground">{sub}</p>
-                    ) : null}
-                  </div>
-                  <span
-                    className={cn(
-                      "font-bold whitespace-nowrap tabular-nums",
-                      lent && "text-positive",
-                    )}
-                  >
-                    {formatMoney(Number(p.amount), money)}
-                  </span>
-                  <RowMenu
-                    label={title}
-                    onEdit={() => setEditing(p)}
-                    onDelete={() => setDeleting(p)}
-                  />
-                </li>
-              );
-            })}
-            <li data-testid="debt-opening" className={row}>
-              <div className="min-w-0">
-                <p className="font-medium">{openingTitle}</p>
-                {openingSub ? (
-                  <p className="truncate text-[12px] text-muted-foreground">{openingSub}</p>
-                ) : null}
-              </div>
-              <span
-                className={cn("font-bold whitespace-nowrap tabular-nums", lent && "text-money-out")}
-              >
-                {formatMoney(Number(debt.amount), money)}
-              </span>
-              <RowMenu label={openingTitle} onEdit={onEditRecord} />
-            </li>
-          </ul>
-          <div className="flex justify-between gap-2 border-t pt-1.5 pb-0.5 text-[12.5px] text-muted-foreground">
-            <span>
-              {payWord} {formatMoney(info.paid, money)} of{" "}
-              {formatMoney(Math.round(info.total), money)}
+    <div>
+      <div className="flex flex-col text-[13px]">
+        <ul aria-label={`${debt.personName} history`}>
+          {debt.payments.map((p) => {
+            const title = `${payWord} · ${shortDay(p.date, today)}`;
+            const sub = [p.methodName, p.note].filter(Boolean).join(" · ");
+            return (
+              <li key={p.id} data-testid="debt-payment" className={row}>
+                <div className="min-w-0">
+                  <p className="font-medium">{title}</p>
+                  {sub ? <p className="truncate text-[12px] text-muted-foreground">{sub}</p> : null}
+                </div>
+                <span
+                  className={cn(
+                    "font-bold whitespace-nowrap tabular-nums",
+                    lent && "text-positive",
+                  )}
+                >
+                  {formatMoney(Number(p.amount), money)}
+                </span>
+                <RowMenu
+                  label={title}
+                  onEdit={() => setEditing(p)}
+                  onDelete={() => setDeleting(p)}
+                />
+              </li>
+            );
+          })}
+          <li data-testid="debt-opening" className={row}>
+            <div className="min-w-0">
+              <p className="font-medium">{openingTitle}</p>
+              {openingSub ? (
+                <p className="truncate text-[12px] text-muted-foreground">{openingSub}</p>
+              ) : null}
+            </div>
+            <span
+              className={cn("font-bold whitespace-nowrap tabular-nums", lent && "text-money-out")}
+            >
+              {formatMoney(Number(debt.amount), money)}
             </span>
-            <b className="text-foreground tabular-nums">
-              {formatMoney(info.remaining, money)} left
-            </b>
-          </div>
+            <RowMenu label={openingTitle} onEdit={onEditRecord} />
+          </li>
+        </ul>
+        <div className="flex justify-between gap-2 border-t pt-1.5 pb-0.5 text-[12.5px] text-muted-foreground">
+          <span>
+            {payWord} {formatMoney(info.paid, money)} of{" "}
+            {formatMoney(Math.round(info.total), money)}
+          </span>
+          <b className="text-foreground tabular-nums">{formatMoney(info.remaining, money)} left</b>
         </div>
-      </CollapsibleContent>
+      </div>
 
       {editing ? (
         <PaymentDialog
@@ -182,6 +160,6 @@ export function DebtHistory({ debt, options, onEditRecord }: Props) {
           onOpenChange={(o) => !o && setDeleting(null)}
         />
       ) : null}
-    </Collapsible>
+    </div>
   );
 }

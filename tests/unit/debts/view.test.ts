@@ -3,22 +3,31 @@ import { describe, expect, test } from "vitest";
 import { countsLabel, emiHint, EMI_HINT_EMPTY, methodLabel } from "@/features/debts/copy";
 import {
   debtsForTab,
+  debtsHref,
   debtTiles,
+  groupDebts,
   kindForTab,
+  matchesDebtQuery,
+  newestFirst,
+  parseDebtQuery,
   parseDebtTab,
   withInfo,
   type DebtFacts,
 } from "@/features/debts/view";
 
-// Spec 05 FR-5.1, FR-5.3 (EMI hint, AT-5.1), FR-5.7 (tabs, sort), FR-5.8 (tiles), AT-5.4.
+// Spec 05 FR-5.1, FR-5.3 (EMI hint, AT-5.1), FR-5.5 + FR-5.7 (groups, tabs, sort), FR-5.8 (tiles),
+// FR-5.10 (search), AT-5.4, AT-5.8, AT-5.9.
 
 const TODAY = "2026-11-29";
 
-type Rec = DebtFacts & { id: string };
+type Rec = DebtFacts & { id: string; personId: string; personName: string; note: string | null };
 
 function rec(id: string, over: Partial<Rec> = {}): Rec {
   return {
     id,
+    personId: `p-${id}`,
+    personName: id,
+    note: null,
     kind: "LENT",
     amount: "1000",
     ratePct: null,
@@ -144,5 +153,109 @@ describe("FR-5.3 copy", () => {
     expect(methodLabel("LOAN")).toBe("Received in");
     expect(countsLabel("LENT")).toBe("Count this in my 'Money out' total");
     expect(countsLabel("BORROWED")).toBe("Count this in my 'Money back in' total");
+  });
+});
+
+describe("FR-5.5 groups by person and kind", () => {
+  const rakib = { personId: "p-rakib", personName: "Rakib" };
+
+  test("AT-5.8 two lent to Rakib → one group; borrowed from him is a separate group", () => {
+    const all = withInfo(
+      [
+        rec("l1", { ...rakib, amount: "1000" }),
+        rec("karim", { personId: "p-karim", personName: "Karim", dueDate: "2026-12-05" }),
+        rec("l2", { ...rakib, amount: "2000", paid: "500", dueDate: "2026-12-10" }),
+        rec("b1", { ...rakib, kind: "BORROWED", amount: "500" }),
+      ],
+      TODAY,
+    );
+    const groups = groupDebts(debtsForTab(all, "all"));
+    expect(groups.map((g) => [g.key, ids(g.debts)])).toEqual([
+      ["p-karim:LENT", ["karim"]],
+      ["p-rakib:LENT", ["l2", "l1"]], // placed by its first record (due 12-10)
+      ["p-rakib:BORROWED", ["b1"]],
+    ]);
+    expect(groups[1]).toMatchObject({
+      kind: "LENT",
+      personName: "Rakib",
+      total: 3000,
+      paid: 500,
+      remaining: 2500,
+      dueDate: "2026-12-10",
+      overdue: false,
+      settled: false,
+      emiPerMonth: 0,
+      historyCount: 2, // two opening rows, no payment rows in this fixture
+    });
+  });
+
+  test("group is overdue if any record is; due date is the earliest open one", () => {
+    const all = withInfo(
+      [
+        rec("a", { ...rakib, dueDate: "2026-12-20" }),
+        rec("b", { ...rakib, dueDate: "2026-11-01" }),
+        rec("c", { ...rakib, dueDate: "2026-10-01", paid: "1000" }), // settled
+      ],
+      TODAY,
+    );
+    const [g] = groupDebts(all);
+    expect(g).toMatchObject({ overdue: true, dueDate: "2026-11-01", settled: false });
+  });
+
+  test("loans sum their EMIs; a fully settled group is settled with no due date", () => {
+    const loans = withInfo(
+      [
+        rec("x", { ...rakib, kind: "LOAN", amount: "10000", ratePct: "10", tenureMonths: 12 }),
+        rec("y", { ...rakib, kind: "LOAN", amount: "12000", ratePct: "0", tenureMonths: 12 }),
+      ],
+      TODAY,
+    );
+    expect(groupDebts(loans)[0]!.emiPerMonth).toBe(1916.67);
+    const settled = withInfo([rec("s", { ...rakib, dueDate: "2026-01-01", paid: "1000" })], TODAY);
+    expect(groupDebts(settled)[0]).toMatchObject({ settled: true, dueDate: null, remaining: 0 });
+  });
+
+  test("FR-5.6 the modal lists records latest first (date, then creation)", () => {
+    const list = [
+      { id: "c1", date: "2026-11-01" },
+      { id: "c3", date: "2026-12-01" },
+      { id: "c2", date: "2026-12-01" },
+      { id: "c4", date: "2026-10-15" },
+    ];
+    expect(ids(newestFirst(list))).toEqual(["c3", "c2", "c1", "c4"]);
+    expect(ids(list)).toEqual(["c1", "c3", "c2", "c4"]); // not mutated
+  });
+
+  test("history count = payments + one opening row per record", () => {
+    const all = withInfo([rec("a", rakib), rec("b", rakib)], TODAY).map((d, i) => ({
+      ...d,
+      paymentCount: i + 1,
+    }));
+    expect(groupDebts(all)[0]!.historyCount).toBe(5);
+  });
+});
+
+describe("FR-5.10 search", () => {
+  test("parseDebtQuery trims, caps at 100 chars, ignores arrays past the first", () => {
+    expect(parseDebtQuery("  rak ")).toBe("rak");
+    expect(parseDebtQuery(["a", "b"])).toBe("a");
+    expect(parseDebtQuery(undefined)).toBe("");
+    expect(parseDebtQuery("x".repeat(150))).toHaveLength(100);
+  });
+
+  test("AT-5.9 debtsHref keeps tab and search together; defaults stay out of the URL", () => {
+    expect(debtsHref("/debts", "all", "")).toBe("/debts");
+    expect(debtsHref("/debts", "lent", "")).toBe("/debts?tab=lent");
+    expect(debtsHref("/debts", "lent", " RENT ")).toBe("/debts?tab=lent&q=RENT");
+    expect(debtsHref("/debts", "all", "a&b")).toBe("/debts?q=a%26b");
+  });
+
+  test("AT-5.9 matches name or note, case-insensitive; empty matches all", () => {
+    const karim = { personName: "Karim", note: "House rent" };
+    const rakib = { personName: "Rakib", note: null };
+    expect(matchesDebtQuery(karim, "RENT")).toBe(true);
+    expect(matchesDebtQuery(rakib, "RENT")).toBe(false);
+    expect(matchesDebtQuery(rakib, "rak")).toBe(true);
+    expect(matchesDebtQuery(rakib, "")).toBe(true);
   });
 });

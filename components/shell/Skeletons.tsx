@@ -125,8 +125,7 @@ export function SavingsBodySkeleton() {
   return (
     <div className="flex flex-col gap-[18px]">
       <TilesSkeleton count={4} />
-      <CardGridSkeleton />
-      <Skeleton className="h-[260px] rounded-[18px]" />
+      <CardGridSkeleton height={290} />
     </div>
   );
 }

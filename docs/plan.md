@@ -81,6 +81,10 @@ Do not touch other features.
 - [x] **T4.2 Savings goals**
   - Read: `docs/specs/04-savings.md`
   - Done when: AT-4.1 – AT-4.5 pass
+- [x] **T4.3 Savings search and small chart on top (added)**
+  - Read: spec 04 (FR-4.8, FR-4.10, AT-4.6)
+  - Build: shared `lib/search-params.ts` + `components/shell/UrlSearch.tsx` (also used by /debts), goal search, compact `SavingsChart` under the tiles
+  - Done when: AT-4.6 passes and the savings and debts e2e tests still pass
 
 ## Phase 5: Lent, borrowed & loans
 
@@ -95,6 +99,14 @@ Do not touch other features.
   - Read: spec 05 (FR-5.3, FR-5.5, Formulas, BR-5.7)
   - Build: `Debt.interestMethod` (FLAT default, REDUCING) + migration (existing loans → FLAT); flat formula in `lib/domain/debt.ts`; every caller maps rows with `toDebtTerms`; dialog toggle, card label, AI snapshot/tools, backup, example data
   - Done when: AT-5.1, AT-5.6, AT-5.7 pass
+- [x] **T5.4 Group by person, history modal, search, mobile (added)**
+  - Read: spec 05 (FR-5.5 – FR-5.7, FR-5.10, FR-5.11)
+  - Build: `groupDebts` / `matchesDebtQuery` in `features/debts/view.ts`, `DebtGroupCard` + `DebtGroupDialog`, `DebtSearch` (`?q=`), mobile layout
+  - Done when: AT-5.8, AT-5.9 pass and the existing debt e2e tests pass through the modal
+- [x] **T5.5 History modal on /savings; latest first in both modals (added)**
+  - Read: spec 04 (FR-4.5, FR-4.9, AT-4.4), spec 05 (FR-5.6)
+  - Build: shared `components/shell/HistoryDialog.tsx`, `GoalHistory` as a modal, `newestFirst` for debt records
+  - Done when: AT-4.4 passes through the modal and the debt e2e tests still pass
 
 ## Phase 6: Dashboard and analytics
 

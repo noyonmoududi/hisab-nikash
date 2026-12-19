@@ -25,11 +25,13 @@ One record type, `Debt`, covers money lent, money borrowed, and loans with inter
 | FR-5.2 | Dialog has an I lent / I borrowed / Loan `ToggleGroup` with a one-line description. Switching keeps name, amount, date, due, method, note and checkbox; loan rate and tenure kept as drafts |
 | FR-5.3 | Fields: person (Combobox, can create), amount ("Loan amount (principal)" for loans), date, due date, method ("Paid from" for lent, else "Received in"), note, "Count this…" checkbox; loans add interest type (Flat / Reducing balance `ToggleGroup`, default Flat), rate (% per year) and tenure (months) with a live EMI hint for the chosen type |
 | FR-5.4 | Payment dialog: amount, date, method, note; shows remaining and, for loans, the interest share. "Pay 1 EMI" pre-fills min(EMI, remaining) |
-| FR-5.5 | Card: kind badge, name, date · note, remaining ("to receive" / "to pay"), progress, paid of total, due chip (Due / Overdue / Settled), loan terms with interest type and EMI ("৳10,000 at 10% flat for 12 months"), actions |
-| FR-5.6 | "Show history (n)": payments newest first, then the opening row, then "Received ৳X of ৳Y · ৳Z left". Payment rows: edit, delete; opening row: edit |
-| FR-5.7 | Tabs: All, Lent, Borrowed, Loans (open only), Settled. Sort: overdue first, then due date, no due date last |
+| FR-5.5 | Card: one per person and kind (records of the same `Person` and kind are grouped, so "Rakib · You lent" and "Rakib · You borrowed" are separate cards). Shows kind badge, name, "n records" (or date · note when there is one), remaining summed ("to receive" / "to pay"), progress, paid of total, due chip (the group's earliest Overdue or Due date, or Settled), loan terms with interest type and EMI for a single loan ("৳10,000 at 10% flat for 12 months") or "EMI ৳X / month" summed for several, and a "View history (n)" button (n = payments + opening rows of the group) |
+| FR-5.6 | "View history (n)" opens a modal (full screen on phones) titled "<name> · <kind badge>". Each record of the group is a section, latest record first (date, then the later created): date · note, remaining, progress, due chip, loan terms, actions ("Record money received" / "Record payment", "Pay 1 EMI", edit, delete) and its history: payments newest first, then the opening row, then "Received ৳X of ৳Y · ৳Z left". Payment rows: edit, delete; opening row: edit |
+| FR-5.7 | Tabs: All, Lent, Borrowed, Loans (open only), Settled. Sort: overdue first, then due date, no due date last. A group lists the tab's records in that order and takes the place of its first record |
 | FR-5.8 | Tiles: Others owe you, You borrowed, Loans outstanding (total EMI/month), Overdue count |
 | FR-5.9 | Saving a record links an existing `Person` (case-insensitive match) or creates one in the same transaction |
+| FR-5.10 | Search box (`?q=`, debounced, max 100 chars): keeps records whose person name or note contains the text, case-insensitive, within the open tab; switching tabs keeps it. Tiles ignore the search. No match: 'No records match "<q>".' |
+| FR-5.11 | Phones (< sm): search box full width under the header, tabs scroll sideways, tiles a compact 2 × 2 grid, history modal full screen |
 
 Checkbox copy:
 - Lent: "Count this in my 'Money out' total" — "Keep ticked if you lent this after you started using HisabNikash. Untick if you lent it earlier: it is still tracked as owed to you, but it won't be counted as money going out now."
@@ -61,7 +63,7 @@ Check values, Reducing: P 10,000, 10%, 12 months → EMI 879.16, total 10,549.91
 
 | Item | Details |
 | --- | --- |
-| Route | `/debts?tab=all\|lent\|borrowed\|loan\|settled` (`Tabs` bound to URL) |
+| Route | `/debts?tab=all\|lent\|borrowed\|loan\|settled&q=<search>` (`Tabs` and search bound to URL) |
 | Models | `Debt { kind, personId, amount, date, dueDate?, note?, methodId?, countsInTotals, ratePct?, tenureMonths?, interestMethod (FLAT \| REDUCING, default FLAT), isDemo }`, `DebtPayment { debtId, amount, date, methodId?, note? }`, `Person { name }` |
 | Queries | `listDebts(userId, tab)` with payments; status via `lib/domain/debt.ts` |
 | Actions | `createDebt`, `updateDebt`, `deleteDebt`, `addPayment`, `updatePayment`, `deletePayment` |
@@ -112,3 +114,5 @@ export const debtInput = z.object({
 | AT-5.5 | Old loan, box unticked | Open `/transactions` | Loan received row "not counted", excluded from Money back in |
 | AT-5.6 | — | Loan ৳2,00,000, 13.29%, 12 months, Flat | Hint "EMI ৳18,882 / month · total payable ৳2,26,580"; each payment's interest share is 26,580 ÷ 2,26,580 |
 | AT-5.7 | — | Same loan, Reducing balance, saved | Hint "EMI ৳17,891 / month · total payable ৳2,14,688"; card shows "reducing balance"; edit dialog opens on Reducing balance |
+| AT-5.8 | Lent ৳1,000 and ৳2,000 to Rakib, borrowed ৳500 from Rakib | Open | One "You lent: Rakib" card with "2 records" and ৳3,000 to receive, a separate "You borrowed: Rakib" card; its "View history" modal lists both lent records |
+| AT-5.9 | Records for Rakib and Karim (note "rent") | Type "RENT", then switch to Lent | Only Karim's card; URL has `q=RENT`; the tab switch keeps it; tiles unchanged |

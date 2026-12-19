@@ -16,14 +16,22 @@ import { DeleteSavingsDialog } from "./DeleteSavingsDialog";
 import { GoalDialog } from "./GoalDialog";
 import { GoalEntryDialog } from "./GoalEntryDialog";
 import { GoalHistory } from "./GoalHistory";
+import { SavingsChart, type ChartMonth } from "./SavingsChart";
 
 // Spec 04 FR-4.4, BR-4.5, BR-4.6 and the "target reached" edge case. Layout from the design
 // prototype's goal `.card`: colour stripe, name + target, saved with % badge, bar,
-// still to save, needed per month (or a "Passed" chip), Add money / Withdraw, history.
+// still to save, needed per month (or a "Passed" chip), its own mini graph of the last 6
+// months (FR-4.8, T4.3), Add money / Withdraw, history.
 
-type Props = { goal: GoalView; index: number; options: GoalEntryOptions };
+type Props = {
+  goal: GoalView;
+  index: number;
+  options: GoalEntryOptions;
+  /** FR-4.8: this goal's net per month, oldest first. */
+  chart?: ChartMonth[];
+};
 
-export function GoalCard({ goal, index, options }: Props) {
+export function GoalCard({ goal, index, options, chart }: Props) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { money, today } = options;
@@ -108,6 +116,16 @@ export function GoalCard({ goal, index, options }: Props) {
           <Badge className="rounded-full bg-money-out px-2 text-[11.5px] font-semibold text-card">
             Passed {shortDay(goal.deadline, today)}
           </Badge>
+        </div>
+      ) : null}
+
+      {chart?.length ? (
+        <div className="rounded-xl bg-muted/50 px-2.5 pt-1.5 pb-1">
+          <p className="flex justify-between gap-2 text-[11.5px] text-muted-foreground">
+            <span className="font-medium">Saved per month</span>
+            <span>last 6 months</span>
+          </p>
+          <SavingsChart data={chart} money={money} color={color} name={goal.name} />
         </div>
       ) : null}
 

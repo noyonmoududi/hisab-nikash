@@ -18,22 +18,23 @@ import { DebtHistory } from "./DebtHistory";
 import { DeleteDebtDialog } from "./DeleteDebtDialog";
 import { PaymentDialog } from "./PaymentDialog";
 
-// Spec 05 FR-5.5. Layout from the design prototype's debt `.card`: kind badge, name,
-// date · note, remaining ("to receive" / "to pay"), bar, paid of total with the due chip,
-// loan terms with EMI, edit / delete, the payment buttons while open (FR-5.4: "Record money
-// received" / "Record payment", "Pay 1 EMI" for loans) and the history (FR-5.6).
+// Spec 05 FR-5.6 (T5.4). One record of a person's group, as a section of the history modal
+// (it was the whole card before grouping): date · note, remaining ("to receive" / "to pay"),
+// bar, paid of total with the due chip, loan terms with EMI, edit / delete, the payment buttons
+// while open (FR-5.4: "Record money received" / "Record payment", "Pay 1 EMI" for loans) and
+// the record's history. Its dialogs render inside the modal, so Radix nests them.
 
 type Props = { debt: DebtView & { info: DebtInfo }; options: DebtFormOptions };
 
-const BADGE_CLASS = {
+export const BADGE_CLASS = {
   LENT: "bg-accent text-positive",
   BORROWED: "bg-money-out text-card",
   LOAN: "bg-accent text-primary",
 } as const;
 
-const chip = "rounded-full px-2 text-[11.5px] font-semibold";
+export const chip = "rounded-full px-2 text-[11.5px] font-semibold";
 
-export function DebtCard({ debt, options }: Props) {
+export function DebtRecord({ debt, options }: Props) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [payPreset, setPayPreset] = useState<number | null | undefined>(undefined);
@@ -43,27 +44,30 @@ export function DebtCard({ debt, options }: Props) {
   const pct = info.total > 0 ? Math.min(100, (info.paid / info.total) * 100) : 0;
   const name = debt.personName;
   const emi = emiPreset(info);
+  const when = shortDay(debt.date, today);
+  // Several records of one person can share the modal: say which one the buttons act on.
+  const which = `${name}, ${formatMoney(Number(debt.amount), money)} on ${when}`;
 
   return (
-    <article
-      aria-label={`${KIND_BADGE[debt.kind]}: ${name}`}
-      data-testid="debt-card"
-      className="flex min-w-0 flex-col gap-2.5 rounded-[18px] border bg-card p-4"
+    <section
+      aria-label={`${KIND_BADGE[debt.kind]} ${which}`}
+      data-testid="debt-record"
+      className="flex min-w-0 flex-col gap-2.5 rounded-2xl border bg-card p-3.5 sm:p-4"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <Badge className={cn(chip, BADGE_CLASS[debt.kind])}>{KIND_BADGE[debt.kind]}</Badge>
-          <h2 className="mt-1.5 truncate font-sans text-base font-semibold">{name}</h2>
-          <p className="truncate text-[12.5px] text-muted-foreground">
-            {shortDay(debt.date, today)}
-            {debt.note ? ` · ${debt.note}` : ""}
-          </p>
+          <h3 className="truncate font-sans text-[15px] font-semibold">
+            {formatMoney(Number(debt.amount), money)} · {when}
+          </h3>
+          {debt.note ? (
+            <p className="truncate text-[12.5px] text-muted-foreground">{debt.note}</p>
+          ) : null}
         </div>
-        <div className="flex">
+        <div className="flex shrink-0">
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Edit ${name}`}
+            aria-label={`Edit ${which}`}
             className="text-muted-foreground"
             onClick={() => setEditOpen(true)}
           >
@@ -72,7 +76,7 @@ export function DebtCard({ debt, options }: Props) {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Delete ${name}`}
+            aria-label={`Delete ${which}`}
             className="text-muted-foreground"
             onClick={() => setDeleteOpen(true)}
           >
@@ -81,8 +85,11 @@ export function DebtCard({ debt, options }: Props) {
         </div>
       </div>
 
-      <p className="font-heading text-[19px] font-semibold tabular-nums">
-        <span data-testid="debt-remaining" className={lent ? "text-positive" : "text-money-out"}>
+      <p className="font-heading text-[17px] font-semibold tabular-nums">
+        <span
+          data-testid="debt-record-remaining"
+          className={lent ? "text-positive" : "text-money-out"}
+        >
           {formatMoney(info.remaining, money)}
         </span>{" "}
         <span className="font-sans text-[13px] font-medium text-muted-foreground">
@@ -96,7 +103,7 @@ export function DebtCard({ debt, options }: Props) {
         className="h-2 bg-muted [&_[data-slot=progress-indicator]]:bg-positive"
       />
 
-      <div className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted-foreground">
         <span>
           {lent ? "Received" : "Repaid"} {formatMoney(info.paid, money)} of{" "}
           {formatMoney(Math.round(info.total), money)}
@@ -115,7 +122,7 @@ export function DebtCard({ debt, options }: Props) {
       </div>
 
       {debt.kind === "LOAN" && info.emi !== null ? (
-        <div className="flex justify-between gap-2 text-[13px] text-muted-foreground">
+        <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground">
           <span>
             {formatMoney(Number(debt.amount), money)} at {Number(debt.ratePct ?? 0)}%{" "}
             {INTEREST_METHOD_LABEL[debt.interestMethod].toLowerCase()} for {debt.tenureMonths}{" "}
@@ -128,7 +135,7 @@ export function DebtCard({ debt, options }: Props) {
       ) : null}
 
       {info.settled ? null : (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-sm:[&>button]:flex-1">
           <Button size="sm" className="rounded-xl font-semibold" onClick={() => setPayPreset(null)}>
             {paymentButtonLabel(debt.kind)}
           </Button>
@@ -169,6 +176,6 @@ export function DebtCard({ debt, options }: Props) {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
       />
-    </article>
+    </section>
   );
 }

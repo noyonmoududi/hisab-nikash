@@ -1,12 +1,24 @@
 import { addDays, todayInDhaka } from "../../lib/domain/dates";
 import { testDb } from "../helpers/db";
 import { seedDebt, seedOptions } from "../helpers/seed";
+import type { Locator, Page } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 // Spec 05, task T5.1: AT-5.1, AT-5.2, AT-5.4 through the UI, plus edit/delete of a record and
 // editing a debt row from /transactions (FR-2.11). Task T5.2: AT-5.3, AT-5.5, Pay 1 EMI, the
 // history (FR-5.6) and payment rows on /transactions. Ownership and person linking (FR-5.9) are
-// covered in tests/integration/debts; tabs, sort and tiles in tests/unit/debts.
+// covered in tests/integration/debts; tabs, sort and tiles in tests/unit/debts. Task T5.4: one
+// card per person and kind, history in a modal (AT-5.8), search (AT-5.9); payments, edits and
+// deletes now happen inside the modal.
+
+/** FR-5.6: opens a group card's "View history (n)" modal. */
+async function openHistory(page: Page, card: Locator, title: string) {
+  await card.getByRole("button", { name: /^View history/ }).click();
+  const modal = page.getByRole("dialog", { name: title });
+  await expect(modal).toBeVisible();
+  return modal;
+}
 
 test("AT-5.1 loan ৳10,000, 10%, 12 months (Flat) → EMI hint ৳917 / month · total ৳11,000", async ({
   page,
@@ -68,7 +80,8 @@ test("AT-5.6 / AT-5.7 flat ৳2,00,000 at 13.29% for 12 → ৳2,26,580; Reducin
   const card = page.getByRole("article", { name: "Loan: City Bank" });
   await expect(card).toContainText("at 13.29% reducing balance for 12 months");
   await expect(card.getByTestId("debt-remaining")).toHaveText("৳2,14,688");
-  await card.getByRole("button", { name: "Edit" }).click();
+  const modal = await openHistory(page, card, "City Bank · Loan");
+  await modal.getByRole("button", { name: /^Edit City Bank/ }).click();
   const edit = page.getByRole("dialog", { name: "Edit record" });
   await expect(edit.getByRole("radio", { name: "Reducing balance" })).toHaveAttribute(
     "data-state",
@@ -193,7 +206,8 @@ test("edit and delete a record on /debts; picking an existing person", async ({ 
 
   await page.goto("/debts");
   let card = page.getByRole("article", { name: "You lent: Rakib" });
-  await card.getByRole("button", { name: "Edit Rakib" }).click();
+  let modal = await openHistory(page, card, "Rakib · You lent");
+  await modal.getByRole("button", { name: /^Edit Rakib/ }).click();
   const dialog = page.getByRole("dialog", { name: "Edit record" });
   await expect(dialog.locator("#debt-amount")).toHaveValue("1500");
   const person = dialog.locator("#debt-person");
@@ -208,13 +222,23 @@ test("edit and delete a record on /debts; picking an existing person", async ({ 
   await expect(page.getByText("Record updated")).toBeVisible();
   expect(await testDb.person.count({ where: { userId: user.id } })).toBe(2);
 
-  card = page.getByRole("article", { name: "You lent: Sumon bhai" }).filter({ hasText: "৳2,000" });
-  await card.getByRole("button", { name: "Delete Sumon bhai" }).click();
+  // Rakib's record moved to Sumon bhai: one card for both (FR-5.5), Rakib's card is gone.
+  await expect(page.getByRole("article", { name: "You lent: Rakib" })).toHaveCount(0);
+  card = page.getByRole("article", { name: "You lent: Sumon bhai" });
+  await expect(card.getByTestId("debt-card-sub")).toHaveText("2 records");
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳2,300");
+  modal = await openHistory(page, card, "Sumon bhai · You lent");
+  await expect(modal.getByTestId("debt-record")).toHaveCount(2);
+  await modal.getByRole("button", { name: /^Delete Sumon bhai, ৳2,000/ }).click();
   const confirm = page.getByRole("alertdialog", { name: "Delete record?" });
   await expect(confirm).toContainText("Delete Sumon bhai (৳2,000) and all its payments?");
   await confirm.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Record deleted")).toBeVisible();
+  await expect(modal.getByTestId("debt-record")).toHaveCount(1);
+  // While a dialog is open Radix hides the page from role queries: close it first.
+  await modal.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("debt-card")).toHaveCount(1);
+  await expect(card.getByTestId("debt-remaining")).toHaveText("৳300");
 });
 
 test("FR-2.11 a debt row on /transactions opens the record editor", async ({ page, user }) => {
@@ -260,7 +284,8 @@ test("AT-5.3 lent ৳5,000, record ৳5,000 received → moves to Settled; toast
 
   await page.goto("/debts");
   const card = page.getByRole("article", { name: "You lent: Rakib" });
-  await card.getByRole("button", { name: "Record money received" }).click();
+  const modal = await openHistory(page, card, "Rakib · You lent");
+  await modal.getByRole("button", { name: "Record money received" }).click();
   const dialog = page.getByRole("dialog", { name: "Money received from Rakib" });
   await expect(dialog).toContainText("Remaining: ৳5,000. This is counted as money back in.");
   await expect(dialog.getByLabel("Received in")).toHaveText("bKash");
@@ -273,7 +298,9 @@ test("AT-5.3 lent ৳5,000, record ৳5,000 received → moves to Settled; toast
   await expect(page).toHaveURL(/tab=settled/);
   const settled = page.getByRole("article", { name: "You lent: Rakib" });
   await expect(settled).toContainText("Settled");
-  await expect(settled.getByRole("button", { name: "Record money received" })).toHaveCount(0);
+  const settledModal = await openHistory(page, settled, "Rakib · You lent");
+  await expect(settledModal.getByTestId("debt-record")).toHaveCount(1);
+  await expect(settledModal.getByRole("button", { name: "Record money received" })).toHaveCount(0);
 });
 
 test("AT-5.5 old loan, box unticked → /transactions row 'not counted', excluded from Money back in", async ({
@@ -318,7 +345,9 @@ test("FR-5.4 Pay 1 EMI pre-fills the EMI and shows the interest share; FR-5.6 hi
 
   await page.goto("/debts");
   const card = page.getByRole("article", { name: "Loan: IDLC" });
-  await card.getByRole("button", { name: "Pay 1 EMI" }).click();
+  await expect(card.getByRole("button", { name: "View history (1)" })).toBeVisible();
+  const modal = await openHistory(page, card, "IDLC · Loan");
+  await modal.getByRole("button", { name: "Pay 1 EMI" }).click();
   const dialog = page.getByRole("dialog", { name: "Payment to IDLC" });
   await expect(dialog.getByLabel("Amount (৳)")).toHaveValue("879.16");
   await expect(dialog).toContainText(
@@ -327,16 +356,15 @@ test("FR-5.4 Pay 1 EMI pre-fills the EMI and shows the interest share; FR-5.6 hi
   await dialog.getByLabel("Note (optional)").fill("November EMI");
   await dialog.getByRole("button", { name: "Record" }).click();
   await expect(page.getByText("৳879 recorded")).toBeVisible();
-  await expect(card.getByTestId("debt-remaining")).toHaveText("৳9,671");
+  await expect(modal.getByTestId("debt-record-remaining")).toHaveText("৳9,671");
 
-  await card.getByRole("button", { name: "Show history (2)" }).click();
-  const payments = card.getByTestId("debt-payment");
+  const payments = modal.getByTestId("debt-payment");
   await expect(payments).toHaveCount(1);
   await expect(payments.first()).toContainText("Installment paid · Today");
   await expect(payments.first()).toContainText("November EMI");
-  await expect(card.getByTestId("debt-opening")).toContainText("Loan received");
-  await expect(card).toContainText("Installment paid ৳879 of ৳10,550");
-  await expect(card).toContainText("৳9,671 left");
+  await expect(modal.getByTestId("debt-opening")).toContainText("Loan received");
+  await expect(modal).toContainText("Installment paid ৳879 of ৳10,550");
+  await expect(modal).toContainText("৳9,671 left");
 
   await payments
     .first()
@@ -347,7 +375,7 @@ test("FR-5.4 Pay 1 EMI pre-fills the EMI and shows the interest share; FR-5.6 hi
   await edit.getByLabel("Amount (৳)").fill("1000");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Payment updated")).toBeVisible();
-  await expect(card.getByTestId("debt-remaining")).toHaveText("৳9,550");
+  await expect(modal.getByTestId("debt-record-remaining")).toHaveText("৳9,550");
 
   await payments
     .first()
@@ -358,7 +386,12 @@ test("FR-5.4 Pay 1 EMI pre-fills the EMI and shows the interest share; FR-5.6 hi
   await expect(confirm).toContainText("৳1,000 on Today for IDLC");
   await confirm.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Payment removed")).toBeVisible();
+  await expect(modal.getByTestId("debt-record-remaining")).toHaveText("৳10,550");
+
+  // The card behind the modal follows (Radix hides it from role queries while open).
+  await modal.getByRole("button", { name: "Close" }).click();
   await expect(card.getByTestId("debt-remaining")).toHaveText("৳10,550");
+  await expect(card.getByRole("button", { name: "View history (1)" })).toBeVisible();
 });
 
 test("FR-2.11 a payment row on /transactions opens the payment editor and can be deleted", async ({
@@ -397,4 +430,60 @@ test("FR-2.11 a payment row on /transactions opens the payment editor and can be
     .click();
   await expect(page.getByText("Payment removed")).toBeVisible();
   await expect(row).toHaveCount(0);
+});
+
+test("AT-5.8 records of one person and kind share a card; history modal lists each record", async ({
+  page,
+  user,
+}) => {
+  await seedOptions(user.id);
+  const today = todayInDhaka();
+  await seedDebt(user.id, { person: "Rakib", amount: "1000", date: addDays(today, -5) });
+  await seedDebt(user.id, { person: "Rakib", amount: "2000", date: today, note: "Bike" });
+  await seedDebt(user.id, { kind: "BORROWED", person: "Rakib", amount: "500", date: today });
+
+  await page.goto("/debts");
+  await expect(page.getByTestId("debt-card")).toHaveCount(2);
+  const lent = page.getByRole("article", { name: "You lent: Rakib" });
+  await expect(lent.getByTestId("debt-card-sub")).toHaveText("2 records");
+  await expect(lent.getByTestId("debt-remaining")).toHaveText("৳3,000");
+  await expect(lent).toContainText("to receive");
+  const borrowed = page.getByRole("article", { name: "You borrowed: Rakib" });
+  await expect(borrowed.getByTestId("debt-remaining")).toHaveText("৳500");
+
+  const modal = await openHistory(page, lent, "Rakib · You lent");
+  await expect(modal).toContainText("2 records");
+  const records = modal.getByTestId("debt-record");
+  await expect(records).toHaveCount(2);
+  // FR-5.6: latest record first (today's ৳2,000, then the one from 5 days ago).
+  await expect(records.nth(0)).toContainText("Bike");
+  await expect(records.nth(0)).toContainText("৳2,000");
+  await expect(records.nth(1)).toContainText("৳1,000");
+  await expect(modal.getByTestId("debt-opening")).toHaveCount(2);
+
+  await modal.getByRole("button", { name: "Close" }).click();
+  await expect(modal).toHaveCount(0);
+});
+
+test("AT-5.9 search by name or note, kept across tabs; tiles ignore it", async ({ page, user }) => {
+  await seedOptions(user.id);
+  const today = todayInDhaka();
+  await seedDebt(user.id, { person: "Rakib", amount: "1000", date: today });
+  await seedDebt(user.id, { person: "Karim", amount: "2000", date: today, note: "House rent" });
+  await seedDebt(user.id, { kind: "BORROWED", person: "Tania", amount: "700", date: today });
+
+  await page.goto("/debts");
+  await page.getByRole("searchbox", { name: "Search" }).fill("RENT");
+  await expect(page).toHaveURL(/[?&]q=RENT/);
+  await expect(page.getByTestId("debt-card")).toHaveCount(1);
+  await expect(page.getByRole("article", { name: "You lent: Karim" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Others owe you" })).toContainText("৳3,000");
+
+  await page.getByRole("tab", { name: "Borrowed" }).click();
+  await expect(page).toHaveURL(/tab=borrowed/);
+  await expect(page).toHaveURL(/q=RENT/);
+  await expect(page.getByText('No records match "RENT".')).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Search" }).fill("tan");
+  await expect(page.getByRole("article", { name: "You borrowed: Tania" })).toBeVisible();
 });

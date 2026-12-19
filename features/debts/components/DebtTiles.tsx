@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import type { DebtTiles as Totals } from "../view";
 
 // Spec 05 FR-5.8. Four tiles from the design prototype's renderDebts(): Others owe you,
-// You borrowed, Loans outstanding (total EMI per month), Overdue.
+// You borrowed, Loans outstanding (total EMI per month), Overdue. FR-5.11: compact 2 × 2 on phones.
 
 function Tile({
   label,
@@ -22,18 +22,20 @@ function Tile({
     <Card
       role="group"
       aria-label={label}
-      className="gap-0.5 rounded-[18px] px-4 py-3.5 shadow-none ring-border"
+      className="min-w-0 gap-0.5 rounded-2xl px-3 py-2.5 shadow-none ring-border sm:rounded-[18px] sm:px-4 sm:py-3.5"
     >
-      <span className="text-[12.5px] font-medium text-muted-foreground">{label}</span>
+      <span className="truncate text-[12px] font-medium text-muted-foreground sm:text-[12.5px]">
+        {label}
+      </span>
       <span
         className={cn(
-          "font-heading text-xl font-semibold tracking-[-0.01em] tabular-nums",
+          "truncate font-heading text-[17px] font-semibold tracking-[-0.01em] tabular-nums sm:text-xl",
           valueClassName,
         )}
       >
         {value}
       </span>
-      <span className="text-[12.5px] text-muted-foreground">{meta}</span>
+      <span className="truncate text-[11.5px] text-muted-foreground sm:text-[12.5px]">{meta}</span>
     </Card>
   );
 }
@@ -42,7 +44,7 @@ export function DebtTiles({ totals, money }: { totals: Totals; money: MoneySetti
   return (
     <section
       aria-label="Debt totals"
-      className="grid grid-cols-2 gap-3.5 lg:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]"
+      className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]"
     >
       <Tile
         label="Others owe you"
