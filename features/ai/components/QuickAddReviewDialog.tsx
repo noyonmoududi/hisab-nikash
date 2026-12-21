@@ -4,7 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { useRefreshOnPending } from "@/components/shell/RefreshState";
+import { SAVE, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -80,7 +80,7 @@ function ReviewForm({ review, onApplied }: { review: QuickAddReview; onApplied: 
   const [picked, setPicked] = useState<boolean[]>(() => review.entries.map(() => true));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  useRefreshOnPending(pending);
+  useRefreshOnPending(pending, SAVE);
   const count = picked.filter(Boolean).length;
 
   function submit(event: React.FormEvent) {

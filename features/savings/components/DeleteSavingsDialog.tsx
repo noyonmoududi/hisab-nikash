@@ -17,7 +17,7 @@ import {
 
 import { deleteGoal, deleteGoalEntry } from "../actions";
 
-import { useRefreshOnPending } from "@/components/shell/RefreshState";
+import { SAVE, useRefreshOnPending } from "@/components/shell/RefreshState";
 
 // Spec 04 BR-4.6 (goal delete shows the saved amount) and FR-4.5 (entry delete).
 // Copy from the design prototype's confirm modals.
@@ -33,7 +33,7 @@ type Props = {
 
 export function DeleteSavingsDialog({ target, description, open, onOpenChange }: Props) {
   const [pending, startTransition] = useTransition();
-  useRefreshOnPending(pending);
+  useRefreshOnPending(pending, SAVE);
   const isGoal = target.kind === "goal";
 
   function confirm(e: React.MouseEvent) {

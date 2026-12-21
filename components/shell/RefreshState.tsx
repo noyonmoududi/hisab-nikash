@@ -26,6 +26,12 @@ const ALL = "*";
  * screen must stay as it is (settings forms, an optimistic delete).
  */
 export const INDICATOR_ONLY = "indicator";
+/**
+ * A save from a dialog (add or edit an entry): the page stays on screen, dimmed a little, with
+ * the "Updating…" pill, and the fresh numbers replace it in place. Swapping the whole page for
+ * skeletons after every save felt like a full reload.
+ */
+export const SAVE = "save";
 
 type RefreshContextValue = {
   /** Running refreshes per scope; `*` is a whole-page refresh. */
@@ -102,6 +108,7 @@ export function RefreshRegion({
 }) {
   const counts = useContext(RefreshContext)?.counts;
   const busy = !!counts && ((counts[ALL] ?? 0) > 0 || (!!scope && (counts[scope] ?? 0) > 0));
+  const saving = !busy && !!counts && (counts[SAVE] ?? 0) > 0;
   return (
     <>
       {busy ? (
@@ -113,7 +120,15 @@ export function RefreshRegion({
         </div>
       ) : null}
       {/* `reveal` replays each time the content is shown again, so fresh data fades in. */}
-      <div className={cn("reveal", className)} hidden={busy}>
+      <div
+        className={cn(
+          "reveal transition-opacity duration-200",
+          saving && "pointer-events-none opacity-60",
+          className,
+        )}
+        hidden={busy}
+        aria-busy={saving || undefined}
+      >
         {children}
       </div>
     </>

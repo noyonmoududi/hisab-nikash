@@ -7,7 +7,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 
-import { useRefreshOnPending } from "@/components/shell/RefreshState";
+import { SAVE, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -105,7 +105,7 @@ export function BudgetDialog({
   const isOpen = open ?? uncontrolledOpen;
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  useRefreshOnPending(pending);
+  useRefreshOnPending(pending, SAVE);
   const editing = Boolean(budget);
   const initialApplyTo: ApplyTo = override?.overridden ? "only" : "every";
   const [applyTo, setApplyTo] = useState<ApplyTo>(initialApplyTo);

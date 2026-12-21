@@ -8,7 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 
-import { useRefreshOnPending } from "@/components/shell/RefreshState";
+import { SAVE, useRefreshOnPending } from "@/components/shell/RefreshState";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { calendarDropdownProps } from "@/lib/calendar";
@@ -94,7 +94,7 @@ export function ExpenseDialog({ options, expense, trigger, open, onOpenChange }:
   const [dateOpen, setDateOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  useRefreshOnPending(pending);
+  useRefreshOnPending(pending, SAVE);
   const editing = Boolean(expense);
 
   const form = useForm<FormInput, unknown, ExpenseInput>({

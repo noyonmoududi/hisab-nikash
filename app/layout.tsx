@@ -19,6 +19,8 @@ const unbounded = Unbounded({
 export const metadata: Metadata = {
   title: "HisabNikash",
   description: "A private spending tracker in BDT (৳).",
+  // iOS "Add to Home screen" opens full screen like an app (Android uses app/manifest.ts).
+  appleWebApp: { capable: true, title: "HisabNikash", statusBarStyle: "default" },
 };
 
 // viewport-fit=cover exposes env(safe-area-inset-*) for the mobile bottom nav.
